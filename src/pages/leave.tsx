@@ -11,12 +11,14 @@ import { LeaveRecords } from "@/features/leave/leave-records"
 import { LeaveDetail } from "@/features/leave/leave-detail"
 import { AddLeaveDialog } from "@/features/leave/add-leave-dialog"
 import { RefreshLeaveDialog } from "@/features/leave/reset-leave-dialog"
+import { AutomaticCreditUpdate } from "@/features/leave/automatic-credit-update"
+import { currentCreditYear } from "@/features/leave/employee-leave-service"
 import { validYear } from "@/features/leave/rules"
 import { benefitLabels, leaveTypeLabels } from "@/features/leave/types"
 import type { LeaveEmployee, LeaveFilters, SourceReference } from "@/features/leave/types"
 
 function LeaveWorkspace() {
-  const currentYear = new Date().getFullYear()
+  const currentYear = currentCreditYear()
   const [employee, setEmployee] = useState<LeaveEmployee | null>(null)
   const [filters, setFilters] = useState<LeaveFilters>({ section: "leave", year: currentYear, employeeId: "", search: "", status: "all", type: "all", benefit: "all" })
   const [year, setYear] = useState(String(currentYear))
@@ -49,5 +51,5 @@ function LeaveWorkspace() {
 }
 
 export default function LeavePage() {
-  return <LeaveAccess><LeaveWorkspace /></LeaveAccess>
+  return <LeaveAccess><AutomaticCreditUpdate><LeaveWorkspace /></AutomaticCreditUpdate></LeaveAccess>
 }

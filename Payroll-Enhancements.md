@@ -6,6 +6,56 @@ planning; keep dated implementation history here.
 
 ## Change Log
 
+### 2026-12-01 - Start-of-month VL and automatic leave updates
+
+Phase 3/12, Leave integration: implemented the owner-confirmed plan in PLANS.md.
+VL is available at month start, with cumulative decimal rounding toward exactly
+10 days annually. An existing full-year Regular employee with 2.33 remaining
+through October and six days used reaches 4.00 on December 1, adding 0.84 and
+0.83. Opening employee Leave History synchronizes only the authenticated employee;
+opening admin Leave Management queues all employees in durable, bounded Dataverse
+background pages. Shared identifiers, employee/job locks and attempt checks prevent
+duplicate posting on repeat visits, stale worker delivery and retries.
+
+Owner follow-up decisions supersede the earlier probationary VL behavior:
+Probationary receives neither VL nor SL. Current-year automatic entitlement is
+offset with append-only movements, preserving usage and original records. A future
+admin Probationary-to-Regular edit records its Manila date transactionally as a
+zero-day ledger marker; VL begins in that month, including a mid-month transition,
+and SL receives five days. Existing Regular employees retain year-to-date
+eligibility. No new date field is needed. Refresh balance also retains the
+regularization evidence when projecting entitlement.
+
+Changed features/files: LeaveCommand.cs (timing, eligibility and write scopes),
+EmployeeLeave.cs (credit-only sync and transition recorder), AutomaticCredits.cs
+(personal command, durable admin pages and async worker), PersonalLeaveReads.cs
+(shared identity resolution), ResetBalances.cs (regularization-aware projection),
+automatic-credit-service/update and their tests, both Leave pages and their tests,
+sync/refresh wording, server build/test scripts and browser regression scripts.
+The implementation and release checklist are in PLANS.md.
+
+Verification: signed server build; 755 synthetic server assertions across policy,
+issuance, calendar correction, annual rounding, eligibility, employee sync,
+automatic processing, write guards, personal access, refresh and conversions.
+Full Vitest: 577 tests across 56 files pass with one worker and a 15-second
+timeout. The final retry-control/wording checks also pass (12 targeted tests).
+Playwright/Edge: five automatic-update scenarios, 12 personal-history checks and
+94 admin Leave checks pass with external requests blocked. Production build
+passes with the existing large-chunk warning. Unscoped npm run lint passed before
+the final wording edits; its later unsandboxed rerun stalled scanning generated
+work, so final lint excludes artifacts/** and scripts/**/.work/** only.
+
+Release limits: not deployed; no live credit records, schema, roles, generated
+services, payroll snapshots or paid conversions changed. Backend release requires
+two asynchronous coordination-worker steps and one synchronous employee-transition
+step, followed by the matching browser app; exact settings are in PLANS.md.
+Real-account isolation, live concurrency, transition image capture and multi-page
+async completion/retry remain unverified. Failed or stalled jobs retain progress
+and expose retry; actual platform limits must be checked during rollout. Historical
+paid probationary usage can leave a negative balance requiring admin review;
+unusual manual grants/adjustments are retained for separate review. No unattended
+scheduler, prior-year recalculation or bulk balance reset is included.
+
 ### 2026-11-24 - Probationary sick-leave eligibility
 
 Phase 3/12, Leave integration: probationary employees receive 0 SL, including

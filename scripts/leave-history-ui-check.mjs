@@ -14,7 +14,8 @@ async function scenario({ admin = false, width = 1280, linked = true, failed = f
   await page.exposeFunction("personalLeaveTestRead", raw => {
     const request = JSON.parse(raw); requests.push(request)
     assert.equal(request.employeeId, employeeId)
-    assert.ok(["myLeaves", "myLeave", "myCredits"].includes(request.command))
+    assert.ok(["autoPersonal", "myLeaves", "myLeave", "myCredits"].includes(request.command))
+    if (request.command === "autoPersonal") return { success: true, data: { Response: JSON.stringify({ employeeId, year: Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Manila", year: "numeric" }).format(new Date())), eligible: true, VL: 7.5, SL: 5 }) } }
     if (failed) return { success: false, data: {}, error: { message: "PRIVATE BACKEND ERROR" } }
     const record = i => ({ a365_leaveid: `20000000-0000-0000-0000-${String(i).padStart(12, "0")}`, _a365_employee_value: employeeId, a365_name: `Leave record ${i}`, a365_leavetype: 749910000, a365_benefit: 749910002, a365_days: 5, a365_leavestatus: 749910000, a365_startdate: "2026-10-26", a365_enddate: "2026-10-30", a365_issuedon: "2026-10-27T04:00:00Z", a365_paiddays: 4, a365_unpaiddays: 1,
       a365_allocationjson: JSON.stringify({ version: 1, days: [26, 27, 28, 29, 30].map((date, index) => ({ date: `2026-10-${date}`, paidDays: index < 4 ? 1 : 0, unpaidDays: index < 4 ? 0 : 1 })) }) })

@@ -6,6 +6,9 @@ import { WhoAmIService } from "@/generated/services/WhoAmIService"
 import { employeeService } from "@/features/employees/employee-service"
 import { A365_LeaveCommandService } from "@/generated/services/A365_LeaveCommandService"
 import LeaveHistoryPage from "./leave-history"
+import { automaticCreditService } from "@/features/leave/automatic-credit-service"
+
+vi.mock("@/features/leave/automatic-credit-service", () => ({ automaticCreditService: { personal: vi.fn() }, creditBusinessDate: () => "2026-12-01" }))
 
 vi.mock("@/generated/services/WhoAmIService", () => ({ WhoAmIService: { WhoAmI: vi.fn() } }))
 vi.mock("@/features/employees/employee-service", () => ({ employeeService: { getBySystemUserId: vi.fn() } }))
@@ -26,6 +29,7 @@ afterAll(() => {
 })
 beforeEach(() => {
   vi.resetAllMocks(); requests.length = 0
+  vi.mocked(automaticCreditService.personal).mockResolvedValue({ eligible: true })
   vi.mocked(WhoAmIService.WhoAmI).mockResolvedValue({ success: true, data: { UserId: "30000000-0000-0000-0000-000000000003" } })
   vi.mocked(employeeService.getBySystemUserId).mockResolvedValue(employee as Awaited<ReturnType<typeof employeeService.getBySystemUserId>>)
   vi.mocked(A365_LeaveCommandService.a365_LeaveCommand).mockImplementation(async raw => {

@@ -6,7 +6,7 @@ using System.Web.Script.Serialization;
 using Microsoft.Xrm.Sdk;
 using Microsoft.Xrm.Sdk.Query;
 
-[assembly: System.Reflection.AssemblyVersion("1.0.3.13")]
+[assembly: System.Reflection.AssemblyVersion("1.0.3.14")]
 
 namespace A365.Leave.Plugins
 {
@@ -149,6 +149,11 @@ namespace A365.Leave.Plugins
             try { request = new JavaScriptSerializer { MaxJsonLength = 2000000 }.Deserialize<Request>((string)context.InputParameters["Request"]); }
             catch { Rules.Fail("The Leave request is invalid."); return; }
             if (request == null) Rules.Fail("The Leave request is missing.");
+            if (request.command == "autoPersonal")
+            {
+                context.OutputParameters["Response"] = Json.Serialize(AutomaticPersonal(request, context, system));
+                return;
+            }
             if (request.command == "myLeaves" || request.command == "myLeave" || request.command == "myCredits")
             {
                 context.OutputParameters["Response"] = new JavaScriptSerializer { MaxJsonLength = 2000000 }.Serialize(PersonalLeaveReads.Execute(request, context.InitiatingUserId, system));
@@ -161,12 +166,14 @@ namespace A365.Leave.Plugins
                 return;
             }
             object response;
-            if (request.command == "diagnostics") response = new { policyVersion = "2026-10-22.1", isInTransaction = context.IsInTransaction, serverValidation = true };
+            if (request.command == "autoAll" || request.command == "autoRetry" || request.command == "autoStatus" || request.command == "autoStep" || request.command == "autoFail") response = AutomaticAll(request, system);
+            else if (request.command == "diagnostics") response = new { policyVersion = "2026-10-22.1", isInTransaction = context.IsInTransaction, serverValidation = true };
             else if (request.command == "prepareEmail" || request.command == "completeEmail") response = Email(request, system, caller);
             else if (request.command == "deletePreview" || request.command == "delete") response = DeleteLeave(request, context, system, caller);
             else if (request.command == "refreshPreview" || request.command == "refreshBalances") response = RefreshBalances(request, context, system, caller);
             else if (request.command == "correct2026Preview" || request.command == "correct2026") response = Correct2026(request, context, system, caller);
             else if (request.command == "syncEmployee") response = SyncEmployee(request, system, caller, context.InitiatingUserId);
+            else if (request.command == "recordRegularization") response = RecordRegularization(request, context, system);
             else if (request.command == "preview" || request.command == "issue") response = Post(request, context, system, caller);
             else { Rules.Fail("Unknown Leave command."); return; }
             context.OutputParameters["Response"] = Json.Serialize(response);
@@ -294,12 +301,34 @@ namespace A365.Leave.Plugins
                 rows.Add(row);
             }
             int earned = 0;
+            DateTime firstEligibleMonth = hired.Day == 1 ? hired : new DateTime(hired.Year, hired.Month, 1).AddMonths(1);
+            var regularizations = rows.Where(row => (row.GetAttributeValue<string>("a365_transactionkey") ?? "").StartsWith("REGULARIZATION-", StringComparison.Ordinal))
+                .Select(row => Rules.Day(row.GetAttributeValue<string>("a365_note"))).Where(day => day <= today).ToList();
+            if (employmentType == 749910100 && regularizations.Count > 0)
+            {
+                var regularized = regularizations.Max();
+                firstEligibleMonth = new DateTime(regularized.Year, regularized.Month, 1);
+            }
             for (int month = 0; month < 12; month++)
             {
                 var first = period.AddMonths(month); var last = first.AddMonths(1).AddDays(-1);
-                if (first < hired || last >= today) continue;
-                earned++;
-                Grant(caller, rows, employee, period, last.Year, 749910000, 749910000, Rules.Accrual(earned), "VL-" + first.ToString("yyyy-MM", CultureInfo.InvariantCulture), persist);
+                if (first > today) continue;
+                decimal due = employmentType != 749910101 && first >= firstEligibleMonth ? Rules.Accrual(++earned) : 0m;
+                string key = "VL-" + first.ToString("yyyy-MM", CultureInfo.InvariantCulture);
+                string grantKeyVL = "AUTO-" + Rules.Iso(period) + "-" + key;
+                var original = rows.FirstOrDefault(row => row.GetAttributeValue<string>("a365_transactionkey") == grantKeyVL);
+                if (original == null && due > 0) Grant(caller, rows, employee, period, last.Year, 749910000, 749910000, due, key, persist);
+                else if (original != null && (Choice(original, "a365_creditpool") != 749910000 || Choice(original, "a365_transactiontype") != 749910000 || original.GetAttributeValue<string>("a365_creditperiod") != Rules.Iso(period)))
+                    Rules.Fail("An existing automatic VL movement needs review.");
+                string prefix = grantKeyVL + "-ELIGIBILITY-";
+                var movements = rows.Where(row => row.GetAttributeValue<string>("a365_transactionkey") == grantKeyVL || (row.GetAttributeValue<string>("a365_transactionkey") ?? "").StartsWith(prefix, StringComparison.Ordinal)).ToList();
+                decimal difference = due - movements.Sum(row => row.GetAttributeValue<decimal>("a365_days"));
+                if (difference == 0) continue;
+                string adjustmentKey = prefix + movements.Count.ToString(CultureInfo.InvariantCulture);
+                var adjustmentRow = Movement(employee, period, period.Year, 749910000, difference < 0 ? 749910002 : 749910001, difference, adjustmentKey, adjustmentKey);
+                adjustmentRow["a365_note"] = "VL employment eligibility adjustment. Probationary: zero; Regular: from recorded regularization month. Original credits and paid usage retained.";
+                if (persist) adjustmentRow.Id = caller.Create(adjustmentRow);
+                rows.Add(adjustmentRow);
             }
         }
         private static void Grant(IOrganizationService service, List<Entity> rows, Guid employee, DateTime period, int year, int pool, int type, decimal days, string key, bool persist)
@@ -313,8 +342,8 @@ namespace A365.Leave.Plugins
             }
             var row = Movement(employee, period, year, pool, type, days, key, key);
             row["a365_note"] = period >= Rules.JanuaryResetEffective
-                ? "January cycle effective 2027: starts at 0 VL; SL follows employment eligibility; monthly VL earned in arrears toward 10 days; no carryover."
-                : "Automatic credit under policy 2026-10-22.1. Monthly VL is earned in arrears; SL is granted for the balance period.";
+                ? "January cycle: monthly VL available at month start toward 10 days; SL follows employment eligibility; no carryover."
+                : "Automatic credit under policy 2026-10-22.1. Monthly VL is available at month start; SL is granted for the balance period.";
             if (persist) row.Id = service.Create(row);
             rows.Add(row);
         }
@@ -448,7 +477,7 @@ namespace A365.Leave.Plugins
             // ParentContext is a platform-provided snapshot. Do not require a
             // SharedVariables mutation made later by the Custom API handler to
             // appear in that snapshot. The synchronous API ancestry is the
-            // trust boundary: its handler checks the initiating admin before
+            // trust boundary: its handler checks the initiating identity before
             // performing any writes, and custom processing steps are disabled.
             // A direct caller cannot manufacture this parent execution chain.
             if (context.IsInTransaction)
@@ -458,6 +487,13 @@ namespace A365.Leave.Plugins
                         Request request = null;
                         try { if (parent.InputParameters.Contains("Request")) request = new JavaScriptSerializer().Deserialize<Request>((string)parent.InputParameters["Request"]); } catch { }
                         bool conversion = context.PrimaryEntityName == "a365_leavecashconversion" || context.PrimaryEntityName == "a365_leaveconversionyear";
+                        if (request != null && (request.command == "autoPersonal" || request.command == "autoAll" || request.command == "autoRetry" || request.command == "autoStep" || request.command == "autoFail" || request.command == "recordRegularization"))
+                        {
+                            bool coordination = context.PrimaryEntityName == "a365_leavecoordination" && (context.MessageName == "Create" || context.MessageName == "Update" || context.MessageName == "CreateMultiple" || context.MessageName == "UpdateMultiple");
+                            bool credit = context.PrimaryEntityName == "a365_leavecredittransaction" && (context.MessageName == "Create" || context.MessageName == "CreateMultiple") && (request.command == "autoPersonal" || request.command == "autoStep" || request.command == "recordRegularization");
+                            if (coordination || credit) return;
+                            Rules.Fail("Automatic leave updates can only append due credits and coordinate processing.");
+                        }
                         if (request != null && request.command == "correct2026")
                         {
                             bool coordination = context.PrimaryEntityName == "a365_leavecoordination" && (context.MessageName == "Create" || context.MessageName == "Update" || context.MessageName == "CreateMultiple" || context.MessageName == "UpdateMultiple");

@@ -29,6 +29,7 @@ async function scenario(name, role = "admin", width = 1280) {
     if (url.origin !== base) return route.abort()
     const path = url.pathname
     let body
+    if (path === "/src/generated/services/A365_LeaveCommandService.ts") body = `export const A365_LeaveCommandService={async a365_LeaveCommand(raw){const request=JSON.parse(raw);if(request.command!=='autoAll')throw new Error('Unexpected command');const parts=new Intl.DateTimeFormat('en',{timeZone:'Asia/Manila',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());const value=type=>parts.find(p=>p.type===type).value;return {success:true,data:{Response:JSON.stringify({day:value('year')+'-'+value('month')+'-'+value('day'),status:'completed',processed:1})}};}};`
     if (path === "/src/features/payroll/hooks/use-access-profile.ts") body = `export const useAccessProfile = () => ({isAdmin:${role === "admin"}, ready:true, showMyPayroll:false, roleSettled:true, roleError:false, roleNames:[${JSON.stringify(role === "admin" ? "A365 - Payroll Admin" : "A365 - Payroll Employee")}], roleLookupBlocked:false, probeSettled:true, probeAllowed:false});`
     if (path === "/src/hooks/use-power-context.ts") body = `export const powerContextQueryKey = ['power','context']; export const usePowerContext = () => ({data:{user:{fullName:'Test Admin'}}});`
     if (path === "/src/features/leave/posting-service.ts") body = `

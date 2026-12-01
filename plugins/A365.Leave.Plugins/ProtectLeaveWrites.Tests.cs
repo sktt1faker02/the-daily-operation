@@ -117,7 +117,19 @@ public static class ProtectLeaveWritesTests
             bool allowed = entity == "a365_leavecoordination" ? create || update : entity == "a365_leaveconversionyear" ? update : entity == "a365_leavecredittransaction" || entity == "a365_leavecashconversion" ? create : false;
             Check(child, allowed, "sync write scope " + entity + " " + message);
         }
-        return 80;
+        foreach (string command in new[] { "autoPersonal", "autoAll", "autoRetry", "autoStep", "autoFail", "autoStatus", "recordRegularization" })
+        foreach (string entity in new[] { "a365_leavecredittransaction", "a365_leavecashconversion", "a365_leaveconversionyear", "a365_leavecoordination", "a365_leave" })
+        foreach (string message in new[] { "Create", "CreateMultiple", "Update", "UpdateMultiple", "Delete" })
+        {
+            api.InputParameters["Request"] = "{\"command\":\"" + command + "\"}";
+            child.PrimaryEntityName = entity; child.MessageName = message;
+            bool create = message == "Create" || message == "CreateMultiple";
+            bool update = message == "Update" || message == "UpdateMultiple";
+            bool allowed = command != "autoStatus" && ((entity == "a365_leavecoordination" && (create || update)) ||
+                (entity == "a365_leavecredittransaction" && create && (command == "autoPersonal" || command == "autoStep" || command == "recordRegularization")));
+            Check(child, allowed, "automatic credit write scope " + command + " " + entity + " " + message);
+        }
+        return 255;
     }
 
     public static void VerifyLegacyMarkerDependency()

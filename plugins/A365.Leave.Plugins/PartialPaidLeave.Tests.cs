@@ -77,11 +77,11 @@ public static class PartialPaidLeaveTests
             var employee = Guid.NewGuid();
             var period = new DateTime(year, 1, 1);
             var dates = new[] { period, period.AddMonths(1).AddDays(-1), period.AddMonths(1), period.AddMonths(2), period.AddMonths(6), period.AddMonths(12).AddDays(-1), period.AddMonths(12) };
-            var expectedVL = new[] { 0m, 0m, 0.83m, 1.67m, 5m, 9.17m, 10m };
+            var expectedVL = new[] { 0.83m, 0.83m, 1.67m, 2.5m, 5.83m, 10m, 10m };
             for (int index = 0; index < dates.Length; index++)
             {
                 ensure.Invoke(null, new object[] { null, rows, employee, new DateTime(2020, 1, 1), period, dates[index], false, 749910100 });
-                Check(rows.Where(row => row.GetAttributeValue<OptionSetValue>("a365_creditpool").Value == 749910000).Sum(row => row.GetAttributeValue<decimal>("a365_days")) == expectedVL[index], "VL accrues only after completed months with exact annual rounding");
+                Check(rows.Where(row => row.GetAttributeValue<OptionSetValue>("a365_creditpool").Value == 749910000).Sum(row => row.GetAttributeValue<decimal>("a365_days")) == expectedVL[index], "VL is available at month start with exact annual rounding");
                 Check(rows.Where(row => row.GetAttributeValue<OptionSetValue>("a365_creditpool").Value == 749910001).Sum(row => row.GetAttributeValue<decimal>("a365_days")) == 5m, "Annual SL remains five days");
                 Check(rows.All(row => row.GetAttributeValue<string>("a365_creditperiod") == year + "-01-01"), "Credits stay in their earned cycle without carryover");
                 int count = rows.Count;
@@ -90,11 +90,11 @@ public static class PartialPaidLeaveTests
             }
             var newHire = new List<Entity>();
             ensure.Invoke(null, new object[] { null, newHire, employee, period.AddDays(14), period, period.AddMonths(2), false, 749910100 });
-            Check(newHire.Where(row => row.GetAttributeValue<OptionSetValue>("a365_creditpool").Value == 749910000).Sum(row => row.GetAttributeValue<decimal>("a365_days")) == 0.83m, "Mid-January hire earns February credit on March 1 only");
+            Check(newHire.Where(row => row.GetAttributeValue<OptionSetValue>("a365_creditpool").Value == 749910000).Sum(row => row.GetAttributeValue<decimal>("a365_days")) == 1.67m, "Existing Regular mid-January hire excludes the partial month and has February/March by March 1");
         }
         var legacy = new List<Entity>();
         ensure.Invoke(null, new object[] { null, legacy, Guid.NewGuid(), new DateTime(2020, 1, 1), new DateTime(2026, 4, 1), new DateTime(2026, 12, 31), false, 749910100 });
-        Check(legacy.Where(row => row.GetAttributeValue<OptionSetValue>("a365_creditpool").Value == 749910000).Sum(row => row.GetAttributeValue<decimal>("a365_days")) == 6.67m, "2026 monthly VL accrual is preserved");
+        Check(legacy.Where(row => row.GetAttributeValue<OptionSetValue>("a365_creditpool").Value == 749910000).Sum(row => row.GetAttributeValue<decimal>("a365_days")) == 7.5m, "Start-of-month credits retain the supplied period boundary");
         return checks;
     }
     public static int RunSickEligibility()
@@ -146,7 +146,7 @@ public static class PartialPaidLeaveTests
     {
         checks = 0;
         var today = DateTime.UtcNow.AddHours(8).Date;
-        decimal earned = Decimal.Round(10m * (today.Month - 1) / 12m, 2, MidpointRounding.AwayFromZero);
+        decimal earned = Decimal.Round(10m * today.Month / 12m, 2, MidpointRounding.AwayFromZero);
         var fake = new Fake();
         var employee = fake.Rows.Single(row => row.LogicalName == "a365_employee");
         employee["a365_datehired"] = today.AddYears(-1); employee["a365_basicmonthlysalary"] = new Money(22000m);
@@ -154,7 +154,7 @@ public static class PartialPaidLeaveTests
         header["a365_year"] = today.Year; header["a365_name"] = "Sync test"; header["versionnumber"] = 1L; header["statecode"] = new OptionSetValue(0); fake.Rows.Add(header);
         var request = new Request { command = "syncEmployee", employeeId = fake.Employee.ToString("D"), year = today.Year };
         var result = fake.Send(request);
-        Check(Convert.ToDecimal(result["VL"]) == earned, "Backdated hire receives completed current-year months");
+        Check(Convert.ToDecimal(result["VL"]) == earned, "Backdated hire receives due current-year months including this month");
         Check(Convert.ToDecimal(result["SL"]) == 5m && (bool)result["conversionAdded"], "Sync initializes SL and conversion row");
         var detail = fake.Rows.Single(row => row.LogicalName == "a365_leavecashconversion");
         Check(detail.GetAttributeValue<Money>("a365_dailyrateused").Value == 1000m, "Conversion snapshots salary-derived rate");
@@ -207,6 +207,123 @@ public static class PartialPaidLeaveTests
             Check(!invalid.Rows.Any(row => row.LogicalName == "a365_leavecredittransaction" && row.Contains("a365_transactionkey")), "Invalid sync posts no grants: " + mode);
         }
         return checks;
+    }
+    public static int RunAutomaticCredits()
+    {
+        checks = 0;
+        var ensure = typeof(LeaveCommand).GetMethod("EnsureCredits", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+        var employee = Guid.NewGuid(); var rows = new List<Entity>(); var period = new DateTime(2026, 1, 1);
+        ensure.Invoke(null, new object[] { null, rows, employee, period.AddYears(-1), period, new DateTime(2026, 10, 1), false, 749910100 });
+        var before = rows.ToDictionary(row => row.GetAttributeValue<string>("a365_transactionkey"), row => row.GetAttributeValue<decimal>("a365_days"));
+        var usage = new Entity("a365_leavecredittransaction", Guid.NewGuid()); usage["a365_creditpool"] = new OptionSetValue(749910000); usage["a365_days"] = -6m; rows.Add(usage);
+        Check(rows.Where(row => row.GetAttributeValue<OptionSetValue>("a365_creditpool").Value == 749910000).Sum(row => row.GetAttributeValue<decimal>("a365_days")) == 2.33m, "October example starts at 2.33 after six used days");
+        ensure.Invoke(null, new object[] { null, rows, employee, period.AddYears(-1), period, new DateTime(2026, 12, 1), false, 749910100 });
+        Check(rows.Where(row => row.GetAttributeValue<OptionSetValue>("a365_creditpool").Value == 749910000).Sum(row => row.GetAttributeValue<decimal>("a365_days")) == 4m, "December adds 0.84 November plus 0.83 December, leaving four");
+        Check(before.All(pair => rows.Single(row => row.GetAttributeValue<string>("a365_transactionkey") == pair.Key).GetAttributeValue<decimal>("a365_days") == pair.Value), "Original automatic credits are unchanged");
+        int count = rows.Count;
+        ensure.Invoke(null, new object[] { null, rows, employee, period.AddYears(-1), period, new DateTime(2026, 12, 1), false, 749910100 });
+        Check(rows.Count == count, "Repeated December checks cannot add another increment");
+        ensure.Invoke(null, new object[] { null, rows, employee, period.AddYears(-1), period, new DateTime(2026, 12, 1), false, 749910101 });
+        Check(rows.Where(row => row.GetAttributeValue<OptionSetValue>("a365_creditpool").Value == 749910000).Sum(row => row.GetAttributeValue<decimal>("a365_days")) == -6m, "Probationary entitlement is offset; historical paid usage remains for review");
+        Check(rows.Contains(usage) && usage.GetAttributeValue<decimal>("a365_days") == -6m, "Eligibility corrections never rewrite usage");
+        var marker = new Entity("a365_leavecredittransaction", Guid.NewGuid()); marker["a365_transactionkey"] = "REGULARIZATION-2026-11-15";
+        marker["a365_note"] = "2026-11-15"; marker["a365_creditpool"] = new OptionSetValue(749910000); rows.Add(marker);
+        ensure.Invoke(null, new object[] { null, rows, employee, period.AddYears(-1), period, new DateTime(2026, 12, 1), false, 749910100 });
+        Check(rows.Where(row => row.GetAttributeValue<OptionSetValue>("a365_creditpool").Value == 749910000).Sum(row => row.GetAttributeValue<decimal>("a365_days")) == 1.67m - 6m, "Regularization in November grants two months, without probationary back-credit");
+
+        var fake = new Fake();
+        var own = fake.Rows.Single(row => row.Id == fake.Employee); own["a365_systemuser"] = new EntityReference("systemuser", fake.User);
+        var pastPeriod = Rules.Period(DateTime.UtcNow.AddHours(8).Date).AddYears(-1);
+        var pastCredit = ResetCredit(fake, fake.Employee, 749910000, 12m, pastPeriod, pastPeriod.Year);
+        var other = new Entity("a365_employee", Guid.NewGuid()); other["a365_name"] = "Other"; other["a365_datehired"] = period.AddYears(-1); other["a365_employmentstatus"] = new OptionSetValue(749910000); fake.Rows.Add(other);
+        fake.IsAdmin = false;
+        var personal = new Request { command = "autoPersonal", employeeId = fake.Employee.ToString("D") };
+        Check((bool)fake.Send(personal)["eligible"], "Employee can trigger own server-controlled credit posting");
+        Check(!fake.Rows.Any(row => row.LogicalName == "a365_leavecredittransaction" && row.GetAttributeValue<EntityReference>("a365_employee").Id == other.Id), "Personal posting leaves B untouched");
+        count = fake.Rows.Count; fake.Send(personal); Check(fake.Rows.Count == count, "Employee-first repeat is idempotent");
+        personal.employeeId = other.Id.ToString("D"); bool rejected = false;
+        try { fake.Send(personal); } catch { rejected = true; }
+        Check(rejected && fake.Rows.Count == count, "Employee cannot target B");
+        rejected = false; try { fake.Send(new Request { command = "autoAll" }); } catch { rejected = true; }
+        Check(rejected && fake.Rows.Count == count, "Employee cannot start all-employee job");
+        rejected = false; try { fake.Send(new Request { command = "recordRegularization", employeeId = fake.Employee.ToString("D") }); } catch { rejected = true; }
+        Check(rejected, "Employee cannot choose regularization eligibility");
+
+        fake.IsAdmin = true;
+        rejected = false; try { fake.Send(new Request { command = "recordRegularization", employeeId = fake.Employee.ToString("D") }); } catch { rejected = true; }
+        Check(rejected, "Even an admin cannot forge a regularization without the employee transition");
+        var transition = new RemoteExecutionContext { MessageName = "Update", PrimaryEntityName = "a365_employee", PrimaryEntityId = fake.Employee };
+        var pre = new Entity("a365_employee", fake.Employee); pre["a365_employmenttype"] = new OptionSetValue(749910101); transition.PreEntityImages["EmploymentBefore"] = pre;
+        var target = new Entity("a365_employee", fake.Employee); target["a365_employmenttype"] = new OptionSetValue(749910100); transition.InputParameters["Target"] = target;
+        fake.Context.ParentContext = transition;
+        fake.Send(new Request { command = "recordRegularization", employeeId = fake.Employee.ToString("D") });
+        Check(fake.Rows.Count(row => (row.GetAttributeValue<string>("a365_transactionkey") ?? "").StartsWith("REGULARIZATION-")) == 1, "Real transition records one server date marker");
+        fake.Send(new Request { command = "recordRegularization", employeeId = fake.Employee.ToString("D") });
+        Check(fake.Rows.Count(row => (row.GetAttributeValue<string>("a365_transactionkey") ?? "").StartsWith("REGULARIZATION-")) == 1, "Repeated transition marker cannot duplicate");
+        fake.Context.ParentContext = null;
+        own = fake.Rows.Single(row => row.LogicalName == "a365_employee" && row.Id == fake.Employee);
+        own["a365_employmenttype"] = new OptionSetValue(749910100);
+        personal.employeeId = fake.Employee.ToString("D");
+        Check(Convert.ToDecimal(fake.Send(personal)["VL"]) == 0.83m, "Newly Regular employee receives only the regularization month's VL");
+        var regularizedPreview = fake.Send(new Request { command = "refreshPreview" });
+        var regularizedRow = ((System.Collections.ArrayList)regularizedPreview["employees"]).Cast<Dictionary<string, object>>().Single(row => (string)row["employeeId"] == fake.Employee.ToString("D"));
+        Check(Convert.ToDecimal(regularizedRow["earnedVL"]) == 0.83m, "Refresh projection retains regularization evidence; actual " + regularizedRow["earnedVL"]);
+
+        fake.PageEmployees = true;
+        var jobId = Guid.Parse("0e3ce7dc-c2d5-41fb-9b1d-0d361bf66b3e");
+        var status = fake.Send(new Request { command = "autoAll" });
+        Check((string)status["status"] == "queued", "Admin queues durable server job");
+        var oldAttempt = fake.Rows.Single(row => row.Id == jobId).GetAttributeValue<string>("a365_token");
+        fake.Send(new Request { command = "autoStep", version = oldAttempt });
+        count = fake.Rows.Count;
+        fake.Send(new Request { command = "autoStep", version = oldAttempt });
+        Check(fake.Rows.Count == count, "Old async delivery cannot repeat a committed page");
+        var attempt = fake.Rows.Single(row => row.Id == jobId).GetAttributeValue<string>("a365_token");
+        fake.Send(new Request { command = "autoFail", version = oldAttempt });
+        Check((string)fake.Send(new Request { command = "autoStatus" })["status"] == "queued", "Uncertain successful page cannot be downgraded by a late failure");
+        fake.Send(new Request { command = "autoFail", version = attempt });
+        Check((string)fake.Send(new Request { command = "autoStatus" })["status"] == "failed", "Current failed attempt is visible");
+        fake.Send(new Request { command = "autoRetry" });
+        attempt = fake.Rows.Single(row => row.Id == jobId).GetAttributeValue<string>("a365_token");
+        status = fake.Send(new Request { command = "autoStep", version = attempt });
+        Check((string)status["status"] == "completed" && Convert.ToInt32(status["processed"]) == 2, "Retry resumes saved paging and completes everyone");
+        Check(fake.Rows.Any(row => row.LogicalName == "a365_leavecredittransaction" && row.GetAttributeValue<EntityReference>("a365_employee").Id == other.Id), "Admin job posts B as well as A");
+        personal.employeeId = fake.Employee.ToString("D"); count = fake.Rows.Count; fake.IsAdmin = false; fake.Send(personal);
+        Check(fake.Rows.Count == count, "Admin-first then employee visit adds nothing twice");
+        fake.IsAdmin = true;
+        Check((string)fake.Send(new Request { command = "autoAll" })["status"] == "queued", "A later admin visit rechecks all employees without duplicating credits");
+        Check(!fake.Rows.Any(row => row.LogicalName == "a365_leavecashconversion" || row.LogicalName == "a365_leave"), "Automatic sync creates neither conversion nor dummy leave");
+        Check(fake.Rows.Single(row => row.Id == pastCredit.Id).GetAttributeValue<decimal>("a365_days") == 12m, "Automatic catch-up and eligibility corrections preserve prior-year records");
+        var worker = new Fake(); worker.Send(new Request { command = "autoAll" });
+        var image = new Entity("a365_leavecoordination", jobId);
+        foreach (var field in worker.Rows.Single(row => row.Id == jobId).Attributes) image[field.Key] = field.Value;
+        var asyncContext = new RemoteExecutionContext { MessageName = "Create", PrimaryEntityName = "a365_leavecoordination", PrimaryEntityId = jobId, Mode = 1, Stage = 40, InitiatingUserId = worker.User };
+        asyncContext.PostEntityImages["CreditJob"] = image;
+        new AutomaticCreditWorker().Execute(new WorkerServices(worker, asyncContext));
+        Check((string)worker.Send(new Request { command = "autoStatus" })["status"] == "completed", "Asynchronous worker completes without a browser polling loop");
+        count = worker.Rows.Count; new AutomaticCreditWorker().Execute(new WorkerServices(worker, asyncContext));
+        Check(worker.Rows.Count == count, "Re-delivered async worker event is harmless");
+        var failedWorker = new Fake(); failedWorker.Send(new Request { command = "autoAll" });
+        failedWorker.FailResetEmployee = failedWorker.Employee;
+        image = new Entity("a365_leavecoordination", jobId);
+        foreach (var field in failedWorker.Rows.Single(row => row.Id == jobId).Attributes) image[field.Key] = field.Value;
+        asyncContext.InitiatingUserId = failedWorker.User; asyncContext.PostEntityImages["CreditJob"] = image;
+        new AutomaticCreditWorker().Execute(new WorkerServices(failedWorker, asyncContext));
+        Check((string)failedWorker.Send(new Request { command = "autoStatus" })["status"] == "failed" && !failedWorker.Rows.Any(row => row.LogicalName == "a365_leavecredittransaction"), "Worker failure records failed progress after rolling back its page");
+        failedWorker.FailResetEmployee = Guid.Empty; failedWorker.Send(new Request { command = "autoRetry" });
+        image = new Entity("a365_leavecoordination", jobId);
+        foreach (var field in failedWorker.Rows.Single(row => row.Id == jobId).Attributes) image[field.Key] = field.Value;
+        asyncContext.PostEntityImages["CreditJob"] = image;
+        new AutomaticCreditWorker().Execute(new WorkerServices(failedWorker, asyncContext));
+        Check((string)failedWorker.Send(new Request { command = "autoStatus" })["status"] == "completed", "Failed worker resumes safely after fixing the setup issue");
+        return checks;
+    }
+    private sealed class WorkerServices : IServiceProvider
+    {
+        private readonly Fake fake;
+        private readonly RemoteExecutionContext context;
+        public WorkerServices(Fake service, RemoteExecutionContext execution) { fake = service; context = execution; }
+        public object GetService(Type type) { return type == typeof(IPluginExecutionContext) ? (object)context : type == typeof(IOrganizationServiceFactory) ? fake : null; }
     }
     private static void Check(bool condition, string message) { if (!condition) throw new Exception(message); checks++; }
     private sealed class Fake : IOrganizationService, IOrganizationServiceFactory, IServiceProvider
@@ -277,7 +394,9 @@ public static class PartialPaidLeaveTests
             if (Rows.Any(row => row.LogicalName == "a365_leavecredittransaction" && row.GetAttributeValue<EntityReference>("a365_leave") != null && row.GetAttributeValue<EntityReference>("a365_leave").Id == id)) throw new Exception("Leave relationship still restricts deletion");
             Rows.RemoveAll(row => row.LogicalName == table && row.Id == id);
         }
-        public OrganizationResponse Execute(OrganizationRequest request) { var update = request as Microsoft.Xrm.Sdk.Messages.UpdateRequest; if (update == null) throw new Exception("Unexpected action"); var current = Retrieve(update.Target.LogicalName, update.Target.Id, null); if (update.Target.RowVersion != current.GetAttributeValue<long>("versionnumber").ToString()) throw new InvalidPluginExecutionException("Synthetic concurrent header change"); Update(update.Target); return new Microsoft.Xrm.Sdk.Messages.UpdateResponse(); }
+        public OrganizationResponse Execute(OrganizationRequest request) {
+            if (request.RequestName == "a365_LeaveCommand") { var response = new OrganizationResponse(); response.Results["Response"] = Json.Serialize(Send(Json.Deserialize<Request>((string)request["Request"]))); return response; }
+            var update = request as Microsoft.Xrm.Sdk.Messages.UpdateRequest; if (update == null) throw new Exception("Unexpected action"); var current = Retrieve(update.Target.LogicalName, update.Target.Id, null); if (update.Target.RowVersion != current.GetAttributeValue<long>("versionnumber").ToString()) throw new InvalidPluginExecutionException("Synthetic concurrent header change"); Update(update.Target); return new Microsoft.Xrm.Sdk.Messages.UpdateResponse(); }
         public void Associate(string table, Guid id, Relationship r, EntityReferenceCollection e) { throw new Exception("Unexpected associate"); }
         public void Disassociate(string table, Guid id, Relationship r, EntityReferenceCollection e) { throw new Exception("Unexpected disassociate"); }
         public Dictionary<string, object> Send(Request request)
@@ -657,7 +776,7 @@ public static class PartialPaidLeaveTests
         preview = empty.Send(new Request { command = "refreshPreview" });
         Check(Convert.ToInt32(preview["employeeCount"]) == 0 && !(bool)preview["canApply"], "Empty scope cannot apply");
         var newHire = new Fake(); newHire.Rows.Single(r => r.Id == newHire.Employee)["a365_datehired"] = today;
-        Check(Convert.ToDecimal(RefreshRow(newHire.Send(new Request { command = "refreshPreview" }))["earnedVL"]) == 0m, "New hire has no completed-month VL");
+        Check(Convert.ToDecimal(RefreshRow(newHire.Send(new Request { command = "refreshPreview" }))["earnedVL"]) == (today.Day == 1 ? 0.83m : 0m), "Existing Regular hire month follows the partial-month boundary");
         var deleted = new Fake(); RefreshSource(deleted, 749910001, 2m, 749910000); deleted.Rows.RemoveAll(r => r.LogicalName == "a365_leave");
         Check(Convert.ToDecimal(RefreshRow(deleted.Send(new Request { command = "refreshPreview" }))["SL"]) == 5m, "Deleted sources are not deducted again");
         var longHistory = new Fake();

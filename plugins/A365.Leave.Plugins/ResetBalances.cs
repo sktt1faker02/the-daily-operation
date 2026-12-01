@@ -76,7 +76,9 @@ namespace A365.Leave.Plugins
                 var item = new RefreshEmployee { Employee = current, Rows = rows,
                     Sources = RefreshRecords(caller, Source, employee.Id, period, today.Year),
                     Conversions = RefreshRecords(caller, "a365_leavecashconversion", employee.Id, period, today.Year) };
-                var entitlement = new List<Entity>();
+                // Retain the zero-day regularization evidence when projecting
+                // policy entitlement; exclude financial movements and old resets.
+                var entitlement = rows.Where(row => (row.GetAttributeValue<string>("a365_transactionkey") ?? "").StartsWith("REGULARIZATION-", StringComparison.Ordinal)).ToList();
                 var hired = current.GetAttributeValue<DateTime>("a365_datehired").Date;
                 if (hired > today) Rules.Fail("An active employee's hire date is in the future. Review it before refreshing.");
                 // Entitlement excludes previous resets, restorations and duplicate grants.

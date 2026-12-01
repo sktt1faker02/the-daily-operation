@@ -16,15 +16,8 @@ namespace A365.Leave.Plugins
 
         public static object Execute(Request request, Guid user, IOrganizationService system)
         {
-            if (user == Guid.Empty) Rules.Fail("Your signed-in account could not be verified.");
             if (request.command != "myLeaves" && request.command != "myLeave" && request.command != "myCredits") Rules.Fail("Unknown personal Leave command.");
-            var identity = new QueryExpression("a365_employee") { ColumnSet = new ColumnSet("a365_name"), TopCount = 2 };
-            identity.Criteria.AddCondition("a365_systemuser", ConditionOperator.Equal, user);
-            var employees = system.RetrieveMultiple(identity).Entities;
-            if (employees.Count != 1) Rules.Fail("Your account must be linked to exactly one employee record. Contact your administrator.");
-            var employee = employees[0];
-            Guid requestedEmployee;
-            if (!Guid.TryParse(request.employeeId, out requestedEmployee) || requestedEmployee != employee.Id) Rules.Fail("This employee profile is not available to your account.");
+            var employee = ResolveEmployee(request, user, system);
 
             bool credits = request.command == "myCredits";
             bool detail = request.command == "myLeave";
@@ -72,6 +65,20 @@ namespace A365.Leave.Plugins
             var rows = result.Entities.Select(row => Project(row, employee.Id, credits)).ToArray();
             return new { employeeId = employee.Id.ToString("D"), employeeName = employee.GetAttributeValue<string>("a365_name"), rows = rows,
                 next = !detail && result.MoreRecords ? (query.PageInfo.PageNumber + 1).ToString(CultureInfo.InvariantCulture) : null };
+        }
+
+        internal static Entity ResolveEmployee(Request request, Guid user, IOrganizationService system)
+        {
+            if (user == Guid.Empty) Rules.Fail("Your signed-in account could not be verified.");
+            var identity = new QueryExpression("a365_employee") { ColumnSet = new ColumnSet("a365_name"), TopCount = 2 };
+            identity.Criteria.AddCondition("a365_systemuser", ConditionOperator.Equal, user);
+            var employees = system.RetrieveMultiple(identity).Entities;
+            if (employees.Count != 1) Rules.Fail("Your account must be linked to exactly one employee record. Contact your administrator.");
+            var employee = employees[0];
+            Guid requestedEmployee;
+            if (!Guid.TryParse(request.employeeId, out requestedEmployee) || requestedEmployee != employee.Id) Rules.Fail("This employee profile is not available to your account.");
+
+            return employee;
         }
 
         private static void Choice(QueryExpression query, string field, int value, int[] allowed)

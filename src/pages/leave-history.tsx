@@ -9,6 +9,7 @@ import { ChoiceFilter } from "@/features/leave/choice-filter"
 import { LeaveBalances } from "@/features/leave/leave-balances"
 import { LeaveRecords } from "@/features/leave/leave-records"
 import { PersonalLeaveDetail } from "@/features/leave/personal-leave-detail"
+import { AutomaticCreditUpdate } from "@/features/leave/automatic-credit-update"
 import { validYear } from "@/features/leave/rules"
 import { benefitLabels, leaveStatusLabels, leaveTypeLabels } from "@/features/leave/types"
 import type { LeaveEmployee, LeaveFilters } from "@/features/leave/types"
@@ -51,6 +52,6 @@ export default function LeaveHistoryPage() {
     {employee.isPending ? <div role="status" aria-label="Loading employee profile" aria-busy="true"><Skeleton className="h-48 w-full" /></div>
       : employee.isError ? <div role="alert" className="space-y-3 rounded-md border p-5"><p>Unable to load your employee profile. Please try again or contact your payroll administrator.</p><Button variant="outline" onClick={() => void employee.refetch()}>Retry employee profile</Button></div>
       : !employee.data ? <div className="space-y-2 rounded-md border border-dashed p-5"><p className="font-medium">No employee profile linked</p><p>Your account is not linked to an employee record. Contact your payroll administrator to view your leave history.</p></div>
-      : <PersonalHistory key={employee.data.a365_employeeid} employee={employee.data} />}
+      : <AutomaticCreditUpdate key={employee.data.a365_employeeid} employeeId={employee.data.a365_employeeid}><PersonalHistory employee={employee.data} /></AutomaticCreditUpdate>}
   </div>
 }

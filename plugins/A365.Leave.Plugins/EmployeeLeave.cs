@@ -7,14 +7,45 @@ namespace A365.Leave.Plugins
 {
     public sealed partial class LeaveCommand
     {
+        private object RecordRegularization(Request request, IPluginExecutionContext context, IOrganizationService system)
+        {
+            Guid employee;
+            if (!Guid.TryParse(request.employeeId, out employee)) Rules.Fail("Select an employee.");
+            var parent = context.ParentContext;
+            if (parent == null || parent.MessageName != "Update" || parent.PrimaryEntityName != "a365_employee" || parent.PrimaryEntityId != employee ||
+                !parent.PreEntityImages.Contains("EmploymentBefore")) Rules.Fail("Regularization can only be recorded by the employee employment-type transition.");
+            var target = parent.InputParameters.Contains("Target") ? parent.InputParameters["Target"] as Entity : null;
+            if (target == null || Choice(parent.PreEntityImages["EmploymentBefore"], "a365_employmenttype") != 749910101 || Choice(target, "a365_employmenttype") != 749910100)
+                Rules.Fail("Only a Probationary to Regular transition records a regularization month.");
+            Lock(system, employee);
+            var today = DateTime.UtcNow.AddHours(8).Date;
+            var key = "REGULARIZATION-" + Rules.Iso(today);
+            var rows = Read(system, Ledger, "a365_employee", employee);
+            if (!rows.Any(row => row.GetAttributeValue<string>("a365_transactionkey") == key))
+            {
+                var marker = Movement(employee, Rules.Period(today), today.Year, 749910000, 749910001, 0m, key, key);
+                marker["a365_note"] = Rules.Iso(today);
+                system.Create(marker);
+            }
+            return new { recorded = true };
+        }
+
         private object SyncEmployee(Request request, IOrganizationService system, IOrganizationService caller, Guid actor)
         {
             Guid employeeId;
             if (!Guid.TryParse(request.employeeId, out employeeId)) { Rules.Fail("Select an employee."); return null; }
             var today = DateTime.UtcNow.AddHours(8).Date;
             if (request.year != today.Year) Rules.Fail("Leave credits can only be synchronized for the current year.");
+            return SyncCredits(employeeId, system, caller, actor, true);
+        }
+
+        private object SyncCredits(Guid employeeId, IOrganizationService system, IOrganizationService caller, Guid actor = default(Guid), bool includeConversion = false)
+        {
+            var today = DateTime.UtcNow.AddHours(8).Date;
             Lock(system, employeeId);
             var employee = caller.Retrieve("a365_employee", employeeId, new ColumnSet("a365_employmentstatus", "a365_employmenttype", "a365_datehired", "a365_enddate"));
+            if (Choice(employee, "a365_employmentstatus") != 749910000 && Choice(employee, "a365_employmentstatus") != 749910002)
+                return new { employeeId = employeeId.ToString("D"), year = today.Year, eligible = false, VL = 0m, SL = 0m, conversionAdded = false };
             if (!employee.Contains("a365_datehired")) Rules.Fail("The employee hire date is required for credit accrual.");
             var hired = employee.GetAttributeValue<DateTime>("a365_datehired").Date;
             bool eligible = (Choice(employee, "a365_employmentstatus") == 749910000 || Choice(employee, "a365_employmentstatus") == 749910002)
@@ -29,11 +60,33 @@ namespace A365.Leave.Plugins
                 (row.GetAttributeValue<int>("a365_year") == today.Year && row.GetAttributeValue<string>("a365_creditperiod") != Rules.Iso(period))))
                 Rules.Fail("Existing credit history needs period reconciliation before syncing. No credits were changed.");
             EnsureCredits(caller, rows, employeeId, hired, period, today, true, Choice(employee, "a365_employmenttype"));
-            bool added = Choice(employee, "a365_employmentstatus") == 749910000 && ConversionCommands.AddMissingEmployee(caller, today.Year, employeeId, actor);
+            bool added = includeConversion && Choice(employee, "a365_employmentstatus") == 749910000 && ConversionCommands.AddMissingEmployee(caller, today.Year, employeeId, actor);
             var current = rows.Where(row => row.GetAttributeValue<string>("a365_creditperiod") == Rules.Iso(period));
             return new { employeeId = employeeId.ToString("D"), year = today.Year, eligible = true,
                 VL = current.Where(row => Choice(row, "a365_creditpool") == 749910000).Sum(row => row.GetAttributeValue<decimal>("a365_days")),
                 SL = current.Where(row => Choice(row, "a365_creditpool") == 749910001).Sum(row => row.GetAttributeValue<decimal>("a365_days")), conversionAdded = added };
+        }
+    }
+
+    /// <summary>Synchronous PostOperation, employee Update filtered to employment
+    /// type; PreImage EmploymentBefore contains employment type. The date is
+    /// captured in the same transaction as the admin's regularization edit.</summary>
+    public sealed class RecordEmployeeRegularization : IPlugin
+    {
+        public void Execute(IServiceProvider services)
+        {
+            var context = (IPluginExecutionContext)services.GetService(typeof(IPluginExecutionContext));
+            if (context.MessageName != "Update" || context.PrimaryEntityName != "a365_employee") return;
+            if (!context.IsInTransaction || context.Stage != 40 || !context.PreEntityImages.Contains("EmploymentBefore")) Rules.Fail("Regularization requires a transactional employee transition image.");
+            var target = context.InputParameters.Contains("Target") ? context.InputParameters["Target"] as Entity : null;
+            var before = context.PreEntityImages["EmploymentBefore"].GetAttributeValue<OptionSetValue>("a365_employmenttype");
+            var after = target == null ? null : target.GetAttributeValue<OptionSetValue>("a365_employmenttype");
+            if (before == null || before.Value != 749910101 || after == null || after.Value != 749910100) return;
+            var factory = (IOrganizationServiceFactory)services.GetService(typeof(IOrganizationServiceFactory));
+            var caller = factory.CreateOrganizationService(context.InitiatingUserId);
+            var command = new OrganizationRequest(LeaveCommand.Api);
+            command["Request"] = new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(new Request { command = "recordRegularization", employeeId = context.PrimaryEntityId.ToString("D") });
+            caller.Execute(command);
         }
     }
 }

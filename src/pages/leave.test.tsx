@@ -7,6 +7,9 @@ import { leaveService } from "@/features/leave/leave-service"
 import type { LeavePage as PageData, LeaveRecord } from "@/features/leave/types"
 import { AddLeaveDialog } from "@/features/leave/add-leave-dialog"
 import { LeavePostingError, postingService } from "@/features/leave/posting-service"
+import { automaticCreditService } from "@/features/leave/automatic-credit-service"
+
+vi.mock("@/features/leave/automatic-credit-service", () => ({ automaticCreditService: { all: vi.fn() }, creditBusinessDate: () => "2026-12-01" }))
 
 vi.mock("@/features/leave/posting-service", async importOriginal => ({
   ...await importOriginal<typeof import("@/features/leave/posting-service")>(),
@@ -54,6 +57,7 @@ function renderPage() {
 
 beforeEach(() => {
   vi.resetAllMocks()
+  vi.mocked(automaticCreditService.all).mockResolvedValue({ day: "2026-12-01", status: "completed", processed: 1 })
   Object.assign(access, { isAdmin: true, roleSettled: true, roleError: false })
   vi.mocked(leaveService.list).mockResolvedValue(emptyPage)
   vi.mocked(leaveService.searchEmployees).mockResolvedValue({ rows: [employee], next: undefined })
@@ -397,7 +401,7 @@ describe("Leave workspace", () => {
   it("shows loading and verified empty states with clearly unavailable posting actions", async () => {
     vi.mocked(leaveService.list).mockReturnValue(new Promise(() => {}))
     const view = renderPage()
-    expect(screen.getByRole("status", { name: "Loading leave records" })).toBeVisible()
+    expect(await screen.findByRole("status", { name: "Loading leave records" })).toBeVisible()
     expect(screen.queryByText("Admins record leave directly.")).not.toBeInTheDocument()
     expect(screen.queryByRole("button", { name: /issue leave/i })).not.toBeInTheDocument()
     view.unmount()
@@ -407,7 +411,7 @@ describe("Leave workspace", () => {
     expect(screen.queryByText(/Select an employee to view/)).not.toBeInTheDocument()
     expect(leaveService.balances).not.toHaveBeenCalled()
     const user = userEvent.setup()
-    await user.click(screen.getByRole("combobox", { name: "Employee" }))
+    await user.click(await screen.findByRole("combobox", { name: "Employee" }))
     await user.click(await screen.findByRole("option", { name: /Test Employee/ }))
     expect(await screen.findByRole("region", { name: "Leave balances" })).toBeVisible()
   })
@@ -458,7 +462,7 @@ describe("Leave workspace", () => {
     const user = userEvent.setup()
     vi.mocked(leaveService.balances).mockRejectedValueOnce(new Error("Permission denied"))
     renderPage()
-    await user.click(screen.getByRole("combobox", { name: "Employee" }))
+    await user.click(await screen.findByRole("combobox", { name: "Employee" }))
     await user.click(await screen.findByRole("option", { name: /Test Employee/ }))
     expect(await screen.findByText(/Balances unavailable/)).toBeVisible()
     expect(screen.queryByText("0")).not.toBeInTheDocument()
