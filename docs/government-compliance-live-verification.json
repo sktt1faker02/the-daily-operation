@@ -1,0 +1,26 @@
+﻿{
+    "VerifiedAt":  "2026-12-01T09:12:05.1586979Z",
+    "Environment":  "https://org9a7651f0.crm5.dynamics.com",
+    "Checks":  [
+                   "Live options command succeeds for the current Payroll Admin",
+                   "Four live agency options returned",
+                   "Live bounded monthly list contract succeeds",
+                   "Existing Ledger list and category contract still succeeds",
+                   "Copy operation/source alternate key is Active",
+                   "Existing Payroll Employee role resolved",
+                   "Employee role privileges read without changes",
+                   "Auditing/concurrency enabled: a365_governmentcompliance",
+                   "Employee role has no privileges: a365_governmentcompliance",
+                   "Auditing/concurrency enabled: a365_complianceevidence",
+                   "Employee role has no privileges: a365_complianceevidence",
+                   "Compliance native-write guards are active synchronous PreOperation steps"
+               ],
+    "ActiveGuards":  16,
+    "OrdinaryEmployeeAccountsVerified":  0,
+    "PaymentTypeCount":  0,
+    "BusinessRecordsWritten":  false,
+    "AppDeployed":  false,
+    "FinancialRollbackConcurrencyVerified":  false,
+    "LiveAttachmentAccessVerified":  false,
+    "Limits":  "Real create/payment/unlock/copy/file checks require owner Payment Type choices and controlled test records. Browser checks use synthetic data. Direct document-ID and signed-in Power Apps checks remain pending."
+}

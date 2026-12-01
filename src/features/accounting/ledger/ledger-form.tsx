@@ -17,7 +17,7 @@ export function LedgerForm({ row, categories, close }: { row?: LedgerRow; catego
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
     if (save.isPending || submitted.current) return
-    try { validateValues(values, categories, Boolean(row?.periodId)) } catch (error) { setError((error as Error).message); return }
+    try { validateValues(values, categories, Boolean(row?.periodId || row?.complianceId)) } catch (error) { setError((error as Error).message); return }
     submitted.current = true; setError("")
     try { await save.mutateAsync(values); close() } catch (error) { setError((error as Error).message) }
     finally { submitted.current = false }
@@ -25,7 +25,7 @@ export function LedgerForm({ row, categories, close }: { row?: LedgerRow; catego
   return <Dialog open onOpenChange={open => { if (!open && !save.isPending && !uncertain) close() }}>
     <DialogContent className="max-h-[90dvh] overflow-y-auto">
       <DialogHeader><DialogTitle>{row ? "Edit ledger record" : "Add ledger record"}</DialogTitle>
-        <DialogDescription>{row?.periodId ? `Linked payroll: ${row.periodName}. ${row.reopened ? "Reopened for corrections." : "Paid payroll source."} Re-payment replaces this amount, date and category; optional references are retained.` : "Record one category and one cash direction. Separate combined payments using verified amounts."}</DialogDescription></DialogHeader>
+        <DialogDescription>{row?.complianceId ? `Linked compliance: ${row.complianceName}. ${row.reopened ? "Reopened for corrections; this amount is retained while pending." : "Paid compliance source."} Re-payment replaces this amount, date and category; optional references are retained.` : row?.periodId ? `Linked payroll: ${row.periodName}. ${row.reopened ? "Reopened for corrections." : "Paid payroll source."} Re-payment replaces this amount, date and category; optional references are retained.` : "Record one category and one cash direction. Separate combined payments using verified amounts."}</DialogDescription></DialogHeader>
       <form onSubmit={submit} className="space-y-4" aria-busy={save.isPending}>
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         <fieldset disabled={save.isPending || uncertain} className="space-y-4">

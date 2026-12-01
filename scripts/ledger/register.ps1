@@ -1,4 +1,4 @@
-param([switch]$Apply)
+param([switch]$Apply, [switch]$ComplianceOnly)
 # Deployment tool: intentionally NOT executed during implementation.
 $ErrorActionPreference='Stop'
 $ledgerRoot=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
@@ -55,7 +55,8 @@ $assemblyId=Register-Record 'pluginassembly' "name eq 'A365.Ledger.Plugins'" $bo
 Register-Api "/api/data/v9.2/pluginassemblies($assemblyId)" PATCH @{content=$body.content}|Out-Null
 Register-Component $assemblyId 91
 $types=@{}
-foreach($type in @('LedgerCommand','ProtectLedgerWrites','ProtectPayrollPayment','ProtectPayrollEntries','HistoryWorker')) {
+$registrationTypes=if($ComplianceOnly){@('LedgerCommand','ProtectComplianceWrites')}else{@('LedgerCommand','ProtectLedgerWrites','ProtectPayrollPayment','ProtectPayrollEntries','HistoryWorker','ProtectComplianceWrites')}
+foreach($type in $registrationTypes) {
     $body=@{typename="A365.Ledger.Plugins.$type";name="A365.Ledger.Plugins.$type";friendlyname="A365 $type"}
     Register-Bind $body 'plugintype' 'pluginassemblyid' 'pluginassembly' $assemblyId
     $types[$type]=Register-Record 'plugintype' "typename eq 'A365.Ledger.Plugins.$type'" $body
@@ -74,8 +75,8 @@ function Register-Step([string]$Table,[string]$Message,[string]$Type,[int]$Mode,
     $messages=Register-Api "/api/data/v9.2/sdkmessages?`$select=sdkmessageid&`$filter=name eq '$Message'"
     if(@($messages.value).Count -ne 1){throw "Unknown SDK message $Message"}
     $messageId=[guid]$messages.value[0].sdkmessageid
-    $filters=Register-Api "/api/data/v9.2/sdkmessagefilters?`$select=sdkmessagefilterid&`$filter=_sdkmessageid_value eq $messageId and primaryobjecttypecode eq '$Table'"
-    if(@($filters.value).Count -ne 1){Write-Host "No supported $Message filter for $Table";return}
+    $filters=Register-Api "/api/data/v9.2/sdkmessagefilters?`$select=sdkmessagefilterid,iscustomprocessingstepallowed&`$filter=_sdkmessageid_value eq $messageId and primaryobjecttypecode eq '$Table'"
+    if(@($filters.value).Count -ne 1 -or -not $filters.value[0].iscustomprocessingstepallowed){Write-Host "No supported $Message filter for $Table";return}
     $name="A365 Ledger $Type $Table $Message"
     $body=@{name=$name;stage=20;mode=$Mode;rank=1;supporteddeployment=0}
     if($Mode -eq 1){$body.stage=40;$body.asyncautodelete=$false}
@@ -86,6 +87,7 @@ function Register-Step([string]$Table,[string]$Message,[string]$Type,[int]$Mode,
     $stepId=Register-Record 'sdkmessageprocessingstep' "name eq '$name'" $body
     Register-Component $stepId 92
 }
+if(-not $ComplianceOnly) {
 foreach($table in @('a365_ledgertransaction','a365_ledgeroperation','a365_ledgercoordination','a365_ledgerhistory')) {
     foreach($message in @('Create','Update','Delete','Upsert','CreateMultiple','UpdateMultiple','UpsertMultiple','Assign','SetState','Merge')) {Register-Step $table $message 'ProtectLedgerWrites' 0}
 }
@@ -93,4 +95,8 @@ foreach($message in @('Create','CreateMultiple','Update','UpdateMultiple','Upser
 foreach($message in @('Create','Update','Delete','CreateMultiple','UpdateMultiple','DeleteMultiple','Upsert','UpsertMultiple')) {Register-Step 'a365_payrollentry' $message 'ProtectPayrollEntries' 0}
 Register-Step 'a365_ledgerhistory' 'Create' 'HistoryWorker' 1
 Register-Step 'a365_ledgerhistory' 'Update' 'HistoryWorker' 1 'a365_attempt'
+}
+foreach($table in @('a365_governmentcompliance','a365_complianceevidence','annotation')) {
+    foreach($message in @('Create','Update','Delete','Upsert','CreateMultiple','UpdateMultiple','UpsertMultiple','Assign','SetState','Merge')) {Register-Step $table $message 'ProtectComplianceWrites' 0}
+}
 Write-Host 'Ledger server registered. Verify guard coverage before granting roles. Generate the API data source and test before app release.'

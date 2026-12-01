@@ -1,5 +1,5 @@
 import { Outlet, NavLink, useLocation } from "react-router-dom";
-import { LayoutGrid, Wallet, Users, FileText, LayoutTemplate, CalendarDays, Coins, BookOpen, type LucideIcon } from "lucide-react";
+import { LayoutGrid, Wallet, Users, FileText, LayoutTemplate, CalendarDays, Coins, BookOpen, Building2, type LucideIcon } from "lucide-react";
 import { ledgerAccess } from "@/features/accounting/ledger/rules";
 import { usePowerContext } from "@/hooks/use-power-context";
 import { useAccessProfile } from "@/features/payroll/hooks/use-access-profile";
@@ -55,7 +55,8 @@ function useNav() {
       ? [{ label: "Leave", items: [{ to: "/leave", label: "Leave Management", icon: CalendarDays }, { to: "/leave-conversion", label: "Leave Conversion", icon: Coins }] }]
       : [];
     const ledgerGroups: NavGroup[] = ledgerAccess(access) === "allowed" ? [{ label: "Ledger", items: [{ to: "/ledger", label: "Ledger", icon: BookOpen }] }] : [];
-    const groups = [...ADMIN_GROUPS, ...leaveGroups, ...ledgerGroups, ...(showMyPayroll ? [MY_PORTAL_GROUP] : [])];
+    const complianceGroups: NavGroup[] = ledgerAccess(access) === "allowed" ? [{ label: "Government Compliance", items: [{ to: "/government-compliance", label: "Government Compliance", icon: Building2 }] }] : [];
+    const groups = [...ADMIN_GROUPS, ...leaveGroups, ...ledgerGroups, ...complianceGroups, ...(showMyPayroll ? [MY_PORTAL_GROUP] : [])];
     return { groups, brandTo };
   }
   return { groups: showMyPayroll ? EMPLOYEE_GROUPS : [], brandTo };

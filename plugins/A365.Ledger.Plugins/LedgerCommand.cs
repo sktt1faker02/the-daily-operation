@@ -10,10 +10,10 @@ using Microsoft.Xrm.Sdk.Query;
 using Microsoft.Xrm.Sdk.Messages;
 using Microsoft.Xrm.Sdk.Metadata;
 
-[assembly: System.Reflection.AssemblyVersion("1.0.0.4")]
+[assembly: System.Reflection.AssemblyVersion("1.0.0.5")]
 namespace A365.Ledger.Plugins
 {
-    public sealed class Request
+    public sealed partial class Request
     {
         public string command { get; set; } public string operationId { get; set; }
         public string id { get; set; } public string version { get; set; }
@@ -48,6 +48,7 @@ namespace A365.Ledger.Plugins
             var fields = new[] { request.command, request.operationId, request.id, request.version, request.periodId, request.entryId,
                 request.date, request.receipt, request.reference, request.direction, request.amount, request.category, request.description,
                 request.start, request.end, request.search, request.cursor, request.revision };
+            if ((request.command ?? "").StartsWith("compliance", StringComparison.Ordinal)) fields = fields.Concat(request.ComplianceFingerprint()).ToArray();
             return Hash(string.Join("|", fields.Select(value => value == null ? "N" : value.Length.ToString(CultureInfo.InvariantCulture) + ":" + value)));
         }
         public static Guid SourceId(Guid period, Guid employee) { return new Guid(Hash(period.ToString("D") + "/" + employee.ToString("D")).Substring(0, 32)); }
@@ -56,11 +57,11 @@ namespace A365.Ledger.Plugins
     /// <summary>Register as synchronous unbound action a365_LedgerCommand. No
     /// ExecuteMultiple/ExecuteTransaction inside a plug-in: SDK calls enlist in
     /// the parent transaction. Fail closed if the platform did not supply one.</summary>
-    public sealed class LedgerCommand : IPlugin
+    public sealed partial class LedgerCommand : IPlugin
     {
         public const string Api = "a365_LedgerCommand", Table = "a365_ledgertransaction", Receipt = "a365_ledgeroperation", Coordination = "a365_ledgercoordination", Job = "a365_ledgerhistory";
         public static readonly Guid Company = new Guid("25886558-8d32-45f8-8294-f13b220ba37a");
-        private static JavaScriptSerializer Json { get { return new JavaScriptSerializer { MaxJsonLength = 4000000 }; } }
+        private static JavaScriptSerializer Json { get { return new JavaScriptSerializer { MaxJsonLength = 8000000 }; } }
         public void Execute(IServiceProvider services)
         {
             var context = (IPluginExecutionContext)services.GetService(typeof(IPluginExecutionContext));
@@ -75,7 +76,7 @@ namespace A365.Ledger.Plugins
             if (request == null) Rules.Fail("The request is missing.");
             // Only mutations take a write lock. Read/export commands compare
             // financial revisions around their reads without changing records.
-            bool readOnly = new[] { "list", "operation", "historyPreview", "historyJobs", "sources" }.Contains(request.command);
+            bool readOnly = new[] { "list", "operation", "historyPreview", "historyJobs", "sources", "complianceList", "complianceDetail", "complianceOptions", "complianceCopyPreview", "complianceDownload" }.Contains(request.command);
             var coordination = GetCoordination(system, !readOnly);
             var revision = coordination.GetAttributeValue<string>("a365_revision");
             var categories = Json.Deserialize<Dictionary<string, int>>(coordination.GetAttributeValue<string>("a365_categories"));
@@ -90,11 +91,19 @@ namespace A365.Ledger.Plugins
             else if (request.command == "historyPreview") result = Preview(caller, categories, revision);
             else if (request.command == "historyJobs") result = new { jobs = Read(caller, Job, new FilterExpression()).OrderByDescending(row => row.GetAttributeValue<DateTime>("createdon")).Take(50).Select(JobResult).ToArray() };
             else if (request.command == "sources") result = Sources(caller, Rules.Id(request.periodId));
+            else if (readOnly && request.command.StartsWith("compliance", StringComparison.Ordinal)) result = ComplianceRead(request, caller, system);
             else
             {
                 var auditQuery = new QueryExpression("organization") { ColumnSet = new ColumnSet("isauditenabled"), TopCount = 1 };
                 var organization = system.RetrieveMultiple(auditQuery).Entities.SingleOrDefault();
                 if (organization == null || !organization.GetAttributeValue<bool>("isauditenabled")) Rules.Fail("Dataverse organization auditing must be enabled before Ledger financial writes. Contact your administrator.");
+                // A native compliance guard calls this action inside its existing
+                // transaction. The coordination lock lasts until that transaction
+                // commits, serializing native edits/uploads with pay and copy.
+                if (request.command == "complianceNativeLock") {
+                    if (!string.IsNullOrEmpty(request.itemId)) { var evidence = Required(caller, Evidence, Rules.Id(request.itemId)); CompliancePendingOnly(Required(caller, Compliance, evidence.GetAttributeValue<EntityReference>("a365_complianceitem").Id)); ComplianceLock(caller, evidence); }
+                    context.OutputParameters["Response"] = Json.Serialize(new { locked = true }); return;
+                }
                 var operation = Rules.Id(request.operationId);
                 var fingerprint = Rules.Fingerprint(request);
                 var prior = Find(caller, Receipt, operation);
@@ -110,6 +119,7 @@ namespace A365.Ledger.Plugins
                     caller.Delete(Table, row.Id); result = new { id = row.Id.ToString("D") };
                 }
                 else if (request.command == "pay") result = Pay(request, context, caller, categories);
+                else if (request.command.StartsWith("compliance", StringComparison.Ordinal)) result = ComplianceWrite(request, context, caller, system, categories);
                 else if (request.command == "link" || request.command == "reviewManual") result = Link(request, caller, categories);
                 else if (request.command == "historyStart")
                 {
@@ -221,7 +231,7 @@ namespace A365.Ledger.Plugins
         {
             var existing = string.IsNullOrEmpty(request.id) ? null : Required(caller, Table, Rules.Id(request.id));
             if (existing != null) MatchVersion(existing, request.version);
-            bool linked = existing != null && existing.Contains("a365_sourceperiod");
+            bool linked = existing != null && (existing.Contains("a365_sourceperiod") || existing.Contains("a365_sourcecompliance"));
             int category;
             if (!int.TryParse(request.category, out category) || !categories.ContainsValue(category)) Rules.Fail("Select a valid Chart of Account.");
             if (request.direction != "debit" && request.direction != "credit") Rules.Fail("Select Money out or Money in.");
@@ -293,10 +303,13 @@ namespace A365.Ledger.Plugins
         {
             var periodRef = row.GetAttributeValue<EntityReference>("a365_sourceperiod");
             var period = periodRef == null ? null : Required(caller, "a365_payrollperiod", periodRef.Id);
+            var complianceRef = row.GetAttributeValue<EntityReference>("a365_sourcecompliance");
+            var compliance = complianceRef == null ? null : Required(caller, Compliance, complianceRef.Id);
             return new { id = row.Id.ToString("D"), date = Rules.Iso(row.GetAttributeValue<DateTime>("a365_date")), receipt = row.GetAttributeValue<string>("a365_receipt") ?? "", reference = row.GetAttributeValue<string>("a365_reference") ?? "",
                 direction = row.GetAttributeValue<string>("a365_direction"), amount = row.GetAttributeValue<decimal>("a365_amount"), category = row.GetAttributeValue<OptionSetValue>("a365_category").Value, description = row.GetAttributeValue<string>("a365_description"), version = Version(row),
                 periodId = periodRef == null ? null : periodRef.Id.ToString("D"), employeeId = row.GetAttributeValue<EntityReference>("a365_sourceemployee") == null ? null : row.GetAttributeValue<EntityReference>("a365_sourceemployee").Id.ToString("D"), entryId = row.GetAttributeValue<string>("a365_sourceentry"),
-                periodName = period == null ? null : period.GetAttributeValue<string>("a365_name"), reopened = period != null && period.GetAttributeValue<OptionSetValue>("a365_payrollstatus").Value != Rules.Locked && period.GetAttributeValue<OptionSetValue>("a365_payrollstatus").Value != Rules.Paid,
+                complianceId = complianceRef == null ? null : complianceRef.Id.ToString("D"), complianceName = compliance == null ? null : compliance.GetAttributeValue<string>("a365_name"),
+                periodName = period == null ? null : period.GetAttributeValue<string>("a365_name"), reopened = compliance != null ? ComplianceStatus(compliance) == CompliancePending : period != null && period.GetAttributeValue<OptionSetValue>("a365_payrollstatus").Value != Rules.Locked && period.GetAttributeValue<OptionSetValue>("a365_payrollstatus").Value != Rules.Paid,
                 postedOn = row.Contains("a365_postedon") ? row.GetAttributeValue<DateTime>("a365_postedon").ToString("o") : null, postedBy = row.GetAttributeValue<EntityReference>("a365_postedby") == null ? null : row.GetAttributeValue<EntityReference>("a365_postedby").Id.ToString("D") };
         }
         private static FilterExpression Filters(Request request, Dictionary<string, int> categories)
@@ -362,6 +375,7 @@ namespace A365.Ledger.Plugins
         {
             var data = new HistoryData(); var manualFilter = Where("a365_category", categories["Payroll"]);
             manualFilter.AddCondition("a365_sourceperiod", ConditionOperator.Null);
+            manualFilter.AddCondition("a365_sourcecompliance", ConditionOperator.Null);
             var review = new FilterExpression(LogicalOperator.Or); review.AddCondition("a365_historyreviewed", ConditionOperator.Null); review.AddCondition("a365_historyreviewed", ConditionOperator.Equal, false); manualFilter.AddFilter(review);
             data.Manual = Read(caller, Table, manualFilter);
             var paid = new FilterExpression(LogicalOperator.Or); paid.AddCondition("a365_payrollstatus", ConditionOperator.Equal, Rules.Paid); paid.AddCondition("a365_payrollstatus", ConditionOperator.Equal, Rules.Locked);
@@ -401,7 +415,7 @@ namespace A365.Ledger.Plugins
         private static object Link(Request request, IOrganizationService caller, Dictionary<string, int> categories)
         {
             var row = Required(caller, Table, Rules.Id(request.id)); MatchVersion(row, request.version);
-            if (row.Contains("a365_sourceperiod") || row.GetAttributeValue<OptionSetValue>("a365_category").Value != categories["Payroll"]) Rules.Fail("Only unlinked manual Payroll rows can be reviewed.");
+            if (row.Contains("a365_sourceperiod") || row.Contains("a365_sourcecompliance") || row.GetAttributeValue<OptionSetValue>("a365_category").Value != categories["Payroll"]) Rules.Fail("Only unlinked manual Payroll rows can be reviewed.");
             var update = new Entity(Table, row.Id);
             if (request.command == "reviewManual") update["a365_historyreviewed"] = true;
             else
@@ -421,6 +435,7 @@ namespace A365.Ledger.Plugins
             if (work.GetAttributeValue<string>("a365_attempt") != request.version || work.GetAttributeValue<string>("a365_status") != "queued") Rules.Fail("This background attempt is no longer queued.");
             // Preview and review are rechecked at execution, not just in the browser.
             var filter = Where("a365_category", categories["Payroll"]); filter.AddCondition("a365_sourceperiod", ConditionOperator.Null);
+            filter.AddCondition("a365_sourcecompliance", ConditionOperator.Null);
             var review = new FilterExpression(LogicalOperator.Or); review.AddCondition("a365_historyreviewed", ConditionOperator.Null); review.AddCondition("a365_historyreviewed", ConditionOperator.Equal, false); filter.AddFilter(review);
             if (Read(caller, Table, filter).Count != 0) Rules.Fail("Review unlinked manual Payroll rows before historical posting.");
             var period = Required(caller, "a365_payrollperiod", work.GetAttributeValue<EntityReference>("a365_period").Id);

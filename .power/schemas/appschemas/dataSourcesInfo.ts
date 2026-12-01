@@ -5,6 +5,13 @@
  */
 
 export const dataSourcesInfo = {
+  "a365_complianceevidences": {
+    "tableId": "",
+    "version": "",
+    "primaryKey": "a365_complianceevidenceid",
+    "dataSourceType": "Dataverse",
+    "apis": {}
+  },
   "a365_deleteemployee": {
     "tableId": "",
     "version": "",
@@ -91,6 +98,13 @@ export const dataSourcesInfo = {
     "tableId": "",
     "version": "",
     "primaryKey": "a365_employeeid",
+    "dataSourceType": "Dataverse",
+    "apis": {}
+  },
+  "a365_governmentcompliances": {
+    "tableId": "",
+    "version": "",
+    "primaryKey": "a365_governmentcomplianceid",
     "dataSourceType": "Dataverse",
     "apis": {}
   },
@@ -232,6 +246,13 @@ export const dataSourcesInfo = {
     "tableId": "",
     "version": "",
     "primaryKey": "a365_taxbracketid",
+    "dataSourceType": "Dataverse",
+    "apis": {}
+  },
+  "annotations": {
+    "tableId": "",
+    "version": "",
+    "primaryKey": "annotationid",
     "dataSourceType": "Dataverse",
     "apis": {}
   },

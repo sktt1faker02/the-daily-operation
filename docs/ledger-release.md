@@ -1,5 +1,15 @@
 # Ledger release runbook
 
+**2026-12-01 update:** authorized Dev server **1.0.0.5** adds the separate
+[Government Compliance module](government-compliance-implementation.md), including
+an explicit compliance Ledger source, atomic payment/re-payment, durable copy and
+native item/evidence/Notes guards. Payroll commands and legacy operation
+fingerprints retain their prior behavior. Existing categories are unchanged;
+compliance uses Taxes and Government Contributions. The Code App is not yet
+deployed, Payment Type setup is owner-deferred, and real financial/document
+acceptance checks remain open. See the
+[delivery history](../Government-Compliance-Enhancements.md) for current evidence.
+
 **2026-11-09 update:** Dev server version **1.0.0.4** removes the requirement to
 manually seed Ledger coordination after a solution pipeline deployment. See
 [pipeline initialization](ledger-pipeline-initialization.md) for verification and

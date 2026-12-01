@@ -1,0 +1,63 @@
+{
+  "date": "2026-12-01",
+  "scope": "Initial discovery followed by owner-approved Dev schema/server/security provisioning; no Code App deployment or business records",
+  "environment": {
+    "source": "pac org who",
+    "name": "The Daily Operation - Dev",
+    "url": "https://org9a7651f0.crm5.dynamics.com/",
+    "environmentId": "b58b083e-d27d-eabd-a143-2a49dcb9d89a",
+    "ownerConfirmedForChanges": true
+  },
+  "solution": {
+    "source": "Dataverse CLI api request GET solutions with publisher expansion",
+    "uniqueName": "A365_DailyOperations",
+    "id": "498e4ec8-94c6-4e16-82e8-33bb19e8e11d",
+    "isManaged": false,
+    "publisherPrefix": "a365",
+    "optionValuePrefix": 74991
+  },
+  "ledger": {
+    "source": "Dataverse MCP describe tables/a365_ledgertransaction and Dataverse CLI EntityDefinitions GET",
+    "logicalName": "a365_ledgertransaction",
+    "entitySetName": "a365_ledgertransactions",
+    "amount": {
+      "logicalName": "a365_amount",
+      "schemaName": "a365_Amount",
+      "precision": 2,
+      "minimum": -1000000000,
+      "maximum": 1000000000,
+      "requiredLevel": "None",
+      "commandRequiresNumericAmount": true
+    },
+    "sourceKey": {
+      "schemaName": "a365_LedgerSourceKey",
+      "attributes": ["a365_sourcekey"],
+      "indexStatus": "Active"
+    },
+    "categories": {
+      "Government Contributions": 749910002,
+      "Taxes": 749910003
+    },
+    "complianceSourceLookupReturnedByDescribe": false
+  },
+  "complianceSearch": {
+    "source": "Dataverse MCP search compliance",
+    "matchingBusinessTableOrApiReturned": false,
+    "exactNameMetadataCheckStillRequired": true
+  },
+  "connections": {
+    "source": "npx.cmd --no-install pa connection list",
+    "returnedApiIds": ["shared_commondataservice", "shared_office365"],
+    "sharePointConnectionReturned": false,
+    "siteAndLibraryConfirmed": false,
+    "sharePointSetupRequired": false,
+    "ownerSelectedDataverseAttachments": true
+  },
+  "ownerDecisions": {
+    "pendingAmountMayBeBlank": true,
+    "markPaidRequiresEnteredAmount": true,
+    "zeroAndSignedAmountsAllowed": true
+  },
+  "implementationComplete": false,
+  "liveSecurityConcurrencyRollbackVerified": false
+}

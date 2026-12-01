@@ -15,6 +15,8 @@ import LeaveConversionPage from "@/pages/leave-conversion"
 import { AdminOnly } from "@/features/payroll/role-gate"
 import LedgerPage from "@/pages/ledger"
 import { LedgerOnly } from "@/features/accounting/ledger/ledger-access"
+import GovernmentCompliancePage from "@/pages/government-compliance"
+import { ComplianceOnly } from "@/features/government-compliance/compliance-access"
 
 // IMPORTANT: Do not remove or modify the code below!
 // Normalize basename when hosted in Power Apps
@@ -33,6 +35,7 @@ export const router = createBrowserRouter([
       { path: "overview", element: <AdminOnly><OverviewPage /></AdminOnly> },
       { path: "employees", element: <AdminOnly><EmployeesPage /></AdminOnly> },
       { path: "ledger", element: <LedgerOnly><LedgerPage /></LedgerOnly> },
+      { path: "government-compliance", element: <ComplianceOnly><GovernmentCompliancePage /></ComplianceOnly> },
       { path: "leave", element: <LeavePage /> },
       { path: "leave-conversion", element: <LeaveConversionPage /> },
       { path: "leave-conversion/:year", element: <LeaveConversionPage /> },

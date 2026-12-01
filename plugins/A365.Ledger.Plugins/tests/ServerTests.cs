@@ -25,6 +25,7 @@ sealed class Boundary : IOrganizationService, IOrganizationServiceFactory, IServ
     public Dictionary<string, Entity> Rows = new Dictionary<string, Entity>();
     public bool Admin = true, Transaction = true, FailPayment, AuditEnabled = true;
     public int FailWrite, Writes;
+    public bool FailAllWrites;
     public int MetadataReads;
     public Dictionary<string, int> CategoryMetadata = Rules.Labels.Select((label, index) => new { label, index }).ToDictionary(item => item.label, item => 749910000 + item.index);
     public Action BeforeUpsert, BeforeAggregate;
@@ -58,7 +59,7 @@ sealed class Boundary : IOrganizationService, IOrganizationServiceFactory, IServ
     public IOrganizationService CreateOrganizationService(Guid? user) { return this; }
     void Write(Entity row)
     {
-        if (row.LogicalName == LedgerCommand.Table && ++Writes == FailWrite) throw new InvalidPluginExecutionException("Injected ledger write failure");
+        if ((row.LogicalName == LedgerCommand.Table || FailAllWrites) && ++Writes == FailWrite) throw new InvalidPluginExecutionException("Injected write failure");
         if (FailPayment && row.LogicalName == "a365_payrollperiod" && row.Contains("a365_paidon")) throw new InvalidPluginExecutionException("Injected payment failure");
     }
     public Guid Create(Entity row)
@@ -105,6 +106,7 @@ sealed class Boundary : IOrganizationService, IOrganizationServiceFactory, IServ
             if (condition.AttributeName == row.LogicalName + "id") value = row.Id;
             if (condition.Operator == ConditionOperator.Null) results.Add(value == null);
             else if (condition.Operator == ConditionOperator.Equal) results.Add(object.Equals(Value(value), Value(condition.Values[0])));
+            else if (condition.Operator == ConditionOperator.In) results.Add(condition.Values.Any(candidate => object.Equals(Value(value), Value(candidate))));
             else throw new Exception("Unimplemented test query " + condition.Operator);
         }
         results.AddRange(filter.Filters.Select(child => Matches(row, child)));
@@ -114,10 +116,14 @@ sealed class Boundary : IOrganizationService, IOrganizationServiceFactory, IServ
     {
         var metadata = request as RetrieveAttributeRequest;
         if (metadata != null) {
-            if (metadata.EntityLogicalName != LedgerCommand.Table || metadata.LogicalName != "a365_category" || metadata.RetrieveAsIfPublished) throw new Exception("Expected published Ledger category metadata");
+            if (metadata.RetrieveAsIfPublished) throw new Exception("Expected published choice metadata");
             MetadataReads++;
             var choice = new PicklistAttributeMetadata { OptionSet = new OptionSetMetadata() };
-            foreach (var item in CategoryMetadata) choice.OptionSet.Options.Add(new OptionMetadata(new Label(item.Key, 1033), item.Value));
+            var options = metadata.EntityLogicalName == LedgerCommand.Table ? CategoryMetadata : new Dictionary<string, int>();
+            if (metadata.LogicalName == "a365_governmentagency") options = new Dictionary<string, int> { { "BIR", 749910000 }, { "SSS", 749910001 }, { "PHIC / PhilHealth", 749910002 }, { "HDMF / Pag-IBIG", 749910003 } };
+            if (metadata.LogicalName == "a365_paymenttype") options = new Dictionary<string, int> { { "Owner-configured test type", 123 } };
+            if (metadata.LogicalName == "a365_evidencecategory") options = new Dictionary<string, int> { { "Source Document", 749910000 }, { "Confirmation Email", 749910001 }, { "Payment Receipt", 749910002 } };
+            foreach (var item in options) choice.OptionSet.Options.Add(new OptionMetadata(new Label(item.Key, 1033), item.Value));
             var result = new RetrieveAttributeResponse(); result["AttributeMetadata"] = choice; return result;
         }
         var upsert = request as UpsertRequest;
@@ -130,6 +136,7 @@ sealed class Boundary : IOrganizationService, IOrganizationServiceFactory, IServ
         if (request.RequestName == "QueryExpressionToFetchXml") { aggregateFilter = ((QueryExpression)request["Query"]).Criteria; var converted = new OrganizationResponse(); converted["FetchXml"] = "<fetch><entity name='a365_ledgertransaction'/></fetch>"; return converted; }
         var update = request as UpdateRequest;
         if (update != null) { if (Get(update.Target.LogicalName, update.Target.Id).RowVersion != update.Target.RowVersion) throw new InvalidPluginExecutionException("Concurrency conflict"); Update(update.Target); return new UpdateResponse(); }
+        if (request.RequestName == LedgerCommand.Api) { var previous = Context; try { var result = Run(json.Deserialize<Request>((string)request["Request"])); var response = new OrganizationResponse(); response["Response"] = json.Serialize(result); return response; } finally { Context = previous; } }
         throw new Exception("Unexpected SDK request " + request.RequestName);
     }
     public void Associate(string a, Guid b, Relationship c, EntityReferenceCollection d) { throw new NotSupportedException(); }
@@ -308,6 +315,60 @@ static class Tests
             cursor = (string)result["next"];
         }
         Check(cursor == null && seen.Count == 23, "Paging terminates after returning every ledger row");
-        Console.WriteLine("Passed " + assertions + " Ledger server contract assertions. Transaction rollback is simulated; live Dataverse checks remain required.");
+        ComplianceTests();
+        Console.WriteLine("Passed " + assertions + " Ledger/compliance server contract assertions. Transaction rollback is simulated; live Dataverse checks remain required.");
+    }
+    static Request ComplianceSave(string amount) { return new Request { command = "complianceSave", operationId = Guid.NewGuid().ToString("D"), year = "2026", month = "2", agency = "749910000", paymentType = "123", dueDate = "2026-02-20", amount = amount }; }
+    static Request ComplianceAction(Boundary service, Guid id, string command) { return new Request { command = command, id = id.ToString("D"), version = service.Get(LedgerCommand.Compliance, id).RowVersion, operationId = Guid.NewGuid().ToString("D"), date = "2026-03-01" }; }
+    static void ComplianceTests()
+    {
+        var service = Fixture(); var save = ComplianceSave(null); service.Run(save); var id = Rules.Id(save.operationId);
+        Check(service.Get(LedgerCommand.Compliance, id)["a365_amountdue"] == null && service.Ledger.Count == 0, "Blank pending amount stays null and creates no ledger");
+        Reject(() => service.Run(ComplianceAction(service, id, "compliancePay")), "Blank amount cannot be Paid");
+        var edit = ComplianceSave("7600"); edit.id = id.ToString("D"); edit.version = service.Get(LedgerCommand.Compliance, id).RowVersion; service.Run(edit);
+        var pay = ComplianceAction(service, id, "compliancePay"); service.Run(pay);
+        var ledger = service.Ledger.Single();
+        Check(ledger.GetAttributeValue<decimal>("a365_amount") == 7600m && ledger.GetAttributeValue<OptionSetValue>("a365_category").Value == Categories["Taxes"] && ledger.GetAttributeValue<DateTime>("a365_date") == new DateTime(2026, 3, 1), "BIR payment posts Taxes Debit on payment date");
+        var originalLedgerId = ledger.Id; ledger["a365_amount"] = 1m; service.Put(ledger); service.Run(pay);
+        Check(service.Ledger.Single().GetAttributeValue<decimal>("a365_amount") == 1m, "Compliance receipt replay preserves later manual Ledger edit");
+        service.Run(ComplianceAction(service, id, "complianceUnlock"));
+        Check(service.Ledger.Single().GetAttributeValue<decimal>("a365_amount") == 1m, "Compliance unlock leaves Ledger unchanged");
+        edit = ComplianceSave("8000"); edit.id = id.ToString("D"); edit.version = service.Get(LedgerCommand.Compliance, id).RowVersion; service.Run(edit);
+        Check(service.Ledger.Single().GetAttributeValue<decimal>("a365_amount") == 1m, "Pending compliance edit does not resync Ledger");
+        service.Run(ComplianceAction(service, id, "compliancePay"));
+        Check(service.Ledger.Single().Id == originalLedgerId && service.Ledger.Single().GetAttributeValue<decimal>("a365_amount") == 8000m, "Re-payment updates same compliance Ledger row");
+        var sourceEvidence = new List<Entity>();
+        for (var index = 0; index < 4; index++) {
+            var entry = new Entity(LedgerCommand.Evidence, Guid.NewGuid()); entry["a365_complianceitem"] = new EntityReference(LedgerCommand.Compliance, id); entry["a365_name"] = "Source evidence " + index; entry["statecode"] = new OptionSetValue(0); entry["a365_evidencecategory"] = new OptionSetValue(index == 0 ? 749910000 : index == 3 ? 749910002 : 749910001); entry["a365_referencetype"] = new OptionSetValue(index == 0 || index == 3 ? 749910000 : 749910001); if (index == 1 || index == 2) entry["a365_url"] = "https://example.com/email/" + index; service.Put(entry); sourceEvidence.Add(entry);
+            if (index == 0 || index == 3) { var attachment = new Entity("annotation", Guid.NewGuid()); attachment["objectid"] = entry.ToEntityReference(); attachment["isdocument"] = true; attachment["filename"] = "original.pdf"; attachment["documentbody"] = "YQ=="; service.Put(attachment); }
+        }
+        var preview = (Dictionary<string, object>)service.Run(new Request { command = "complianceCopyPreview", sourceYear = "2026", sourceMonth = "2" });
+        var copy = new Request { command = "complianceCopy", operationId = Guid.NewGuid().ToString("D"), year = "2026", month = "3", sourceYear = "2026", sourceMonth = "2", revision = (string)preview["revision"] }; service.Run(copy); service.Run(copy);
+        var copied = service.Rows.Values.Single(row => row.LogicalName == LedgerCommand.Compliance && row.Id != id);
+        Check(copied.GetAttributeValue<OptionSetValue>("a365_compliancestatus").Value == LedgerCommand.CompliancePending && !copied.Contains("a365_paidon") && copied.GetAttributeValue<DateTime>("a365_duedate") == new DateTime(2026, 2, 20), "Copy retry creates one pending item preserving date and clearing payment");
+        var copiedEvidence = service.Rows.Values.Where(row => row.LogicalName == LedgerCommand.Evidence && row.GetAttributeValue<EntityReference>("a365_complianceitem").Id == copied.Id).ToList();
+        Check(copiedEvidence.Count == 4 && copiedEvidence.All(row => sourceEvidence.All(source => source.Id != row.Id)), "Copy creates four independent evidence identities");
+        Check(copiedEvidence.Count(row => row.Contains("a365_fileevidence")) == 2 && service.Rows.Values.Count(row => row.LogicalName == "annotation") == 2, "Copy reuses immutable original binaries without duplicating files");
+        copied["a365_amountdue"] = 9100m; service.Put(copied); service.Run(copy);
+        Check(service.Get(LedgerCommand.Compliance, copied.Id).GetAttributeValue<decimal>("a365_amountdue") == 9100m && service.Rows.Values.Count(row => row.LogicalName == LedgerCommand.Evidence) == 8, "Copy receipt replay preserves target edits and never duplicates evidence");
+        Check(service.Get(LedgerCommand.Compliance, id).GetAttributeValue<decimal>("a365_amountdue") == 8000m && sourceEvidence.All(row => service.Rows.ContainsKey(Boundary.Key(LedgerCommand.Evidence, row.Id))), "Copy does not alter source values or evidence");
+        Check(service.Ledger.Count == 1, "Copy posts no expense");
+        service.Run(ComplianceAction(service, id, "complianceUnlock")); service.Rows.Remove(Boundary.Key(LedgerCommand.Table, originalLedgerId)); service.Run(ComplianceAction(service, id, "compliancePay"));
+        Check(service.Ledger.Count == 1 && service.Ledger.Single().Id == originalLedgerId && service.Ledger.Single().GetAttributeValue<decimal>("a365_amount") == 8000m, "Re-payment recreates a deleted linked compliance Ledger row exactly once");
+        foreach (var amount in new[] { "0", "-100" }) { var signed = Fixture(); var source = ComplianceSave(amount); source.agency = "749910001"; signed.Run(source); signed.Run(ComplianceAction(signed, Rules.Id(source.operationId), "compliancePay")); Check(signed.Ledger.Single().GetAttributeValue<decimal>("a365_amount") == decimal.Parse(amount) && signed.Ledger.Single().GetAttributeValue<OptionSetValue>("a365_category").Value == Categories["Government Contributions"], "Signed/zero contribution amount preserved"); }
+        for (var write = 1; write <= 6; write++) { var failed = Fixture(); var source = ComplianceSave("7600"); failed.Run(source); failed.Writes = 0; failed.FailAllWrites = true; failed.FailWrite = write; Reject(() => failed.Run(ComplianceAction(failed, Rules.Id(source.operationId), "compliancePay")), "Injected compliance payment failure"); Check(failed.Ledger.Count == 0 && failed.Get(LedgerCommand.Compliance, Rules.Id(source.operationId)).GetAttributeValue<OptionSetValue>("a365_compliancestatus").Value == LedgerCommand.CompliancePending, "Payment failure rolls back status and Ledger"); }
+        var stale = ComplianceAction(service, id, "complianceUnlock"); stale.version = "stale"; Reject(() => service.Run(stale), "Stale compliance edits fail");
+        var changedItem = new Entity(LedgerCommand.Compliance, id); changedItem["a365_amountdue"] = 5m;
+        Reject(() => service.Guard(new ProtectComplianceWrites(), "Update", changedItem, false), "Native Paid item writes blocked");
+        Reject(() => service.Guard(new ProtectComplianceWrites(), "Delete", new EntityReference(LedgerCommand.Compliance, id), false), "Native compliance deletion blocked");
+        var forged = new Entity(LedgerCommand.Compliance); forged["a365_compliancestatus"] = new OptionSetValue(LedgerCommand.CompliancePaid); Reject(() => service.Guard(new ProtectComplianceWrites(), "Create", forged, false), "Native paid creation cannot bypass Ledger");
+        var reference = new Entity(LedgerCommand.Evidence, Guid.NewGuid()); reference["a365_complianceitem"] = new EntityReference(LedgerCommand.Compliance, id); reference["a365_name"] = "Source PDF"; reference["a365_evidencecategory"] = new OptionSetValue(749910000); reference["a365_referencetype"] = new OptionSetValue(749910000); reference["statecode"] = new OptionSetValue(0); service.Put(reference);
+        var note = new Entity("annotation", Guid.NewGuid()); note["objectid"] = reference.ToEntityReference(); note["filename"] = "source.pdf"; note["mimetype"] = "application/pdf"; note["isdocument"] = true; note["documentbody"] = "YQ==";
+        Reject(() => service.Guard(new ProtectComplianceWrites(), "Create", note, false), "Paid evidence attachment upload is blocked");
+        service.Put(note); var changedNote = new Entity("annotation", note.Id); changedNote["documentbody"] = "Yg==";
+        Reject(() => service.Guard(new ProtectComplianceWrites(), "Update", changedNote, false), "Saved binary cannot be replaced through native Notes Update");
+        Reject(() => service.Guard(new ProtectComplianceWrites(), "Delete", note.ToEntityReference(), false), "Shared evidence binary cannot be deleted through native Notes Delete");
+        service.Admin = false; Reject(() => service.Run(new Request { command = "complianceList", year = "2026", month = "2" }), "Employee cannot query compliance command");
+        Reject(() => service.Guard(new ProtectComplianceWrites(), "Create", reference, false), "Employee cannot create native evidence");
     }
 }

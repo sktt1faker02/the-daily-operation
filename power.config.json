@@ -101,6 +101,21 @@
           "entitySetName": "a365_leaveconversionyears",
           "logicalName": "a365_leaveconversionyear",
           "isHidden": false
+        },
+        "governmentcompliancerecords": {
+          "entitySetName": "a365_governmentcompliances",
+          "logicalName": "a365_governmentcompliance",
+          "isHidden": false
+        },
+        "complianceevidencerecords": {
+          "entitySetName": "a365_complianceevidences",
+          "logicalName": "a365_complianceevidence",
+          "isHidden": false
+        },
+        "notes": {
+          "entitySetName": "annotations",
+          "logicalName": "annotation",
+          "isHidden": false
         }
       },
       "environmentVariableName": ""

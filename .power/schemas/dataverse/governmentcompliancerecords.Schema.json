@@ -1,0 +1,498 @@
+{
+  "name": "a365_governmentcompliance",
+  "title": "Government Compliance Records",
+  "schema": {
+    "type": "array",
+    "items": {
+      "type": "object",
+      "x-ms-dataverse-entity": true,
+      "x-ms-dataverse-entityset": "a365_governmentcompliances",
+      "x-ms-dataverse-primary-id": "a365_governmentcomplianceid",
+      "x-ms-dataverse-primary-name": "a365_name",
+      "properties": {
+        "a365_amountdue": {
+          "type": "string",
+          "title": "Amount Due",
+          "x-ms-dataverse-attribute": "a365_amountdue",
+          "x-ms-dataverse-type": "DecimalType",
+          "x-ms-schema-name": "a365_AmountDue"
+        },
+        "a365_compliancestatus": {
+          "type": "string",
+          "title": "Status",
+          "x-ms-dataverse-attribute": "a365_compliancestatus",
+          "x-ms-dataverse-type": "PicklistType",
+          "x-ms-schema-name": "a365_ComplianceStatus",
+          "enum": [
+            "Pending Payment",
+            "Paid"
+          ],
+          "x-ms-enum-values": [
+            749910000,
+            749910001
+          ],
+          "Color": [
+            null,
+            null
+          ],
+          "x-ms-optionsetmetadataid": "6b7e7ef1-5eed-f111-84e9-000d3a8014e4",
+          "x-ms-isGlobal": false,
+          "x-ms-optionsetdisplayname": "Status",
+          "x-ms-optionSetType": "Picklist"
+        },
+        "a365_compliancestatusname": {
+          "type": "string",
+          "title": "a365_compliancestatusname",
+          "x-ms-dataverse-attribute": "a365_compliancestatusname",
+          "x-ms-dataverse-type": "VirtualType",
+          "x-ms-schema-name": "a365_compliancestatusName",
+          "x-ms-read-only": true
+        },
+        "a365_copiedfrom": {
+          "type": "string",
+          "title": "Copied From",
+          "x-ms-dataverse-attribute": "a365_copiedfrom",
+          "x-ms-dataverse-type": "LookupType",
+          "x-ms-schema-name": "a365_CopiedFrom"
+        },
+        "a365_copiedfromname": {
+          "type": "string",
+          "title": "a365_copiedfromname",
+          "x-ms-dataverse-attribute": "a365_copiedfromname",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "a365_CopiedFromName",
+          "x-ms-read-only": true,
+          "maxLength": 850
+        },
+        "a365_copyoperationid": {
+          "type": "string",
+          "title": "Copy Operation ID",
+          "x-ms-dataverse-attribute": "a365_copyoperationid",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "a365_CopyOperationId",
+          "maxLength": 36
+        },
+        "a365_duedate": {
+          "type": "string",
+          "title": "Due Date",
+          "x-ms-dataverse-attribute": "a365_duedate",
+          "x-ms-dataverse-type": "DateTimeType",
+          "x-ms-schema-name": "a365_DueDate"
+        },
+        "a365_governmentagency": {
+          "type": "string",
+          "title": "Government Agency",
+          "x-ms-dataverse-attribute": "a365_governmentagency",
+          "x-ms-dataverse-type": "PicklistType",
+          "x-ms-schema-name": "a365_GovernmentAgency",
+          "enum": [
+            "BIR",
+            "SSS",
+            "PHIC / PhilHealth",
+            "HDMF / Pag-IBIG"
+          ],
+          "x-ms-enum-values": [
+            749910000,
+            749910001,
+            749910002,
+            749910003
+          ],
+          "Color": [
+            null,
+            null,
+            null,
+            null
+          ],
+          "x-ms-optionsetmetadataid": "677e7ef1-5eed-f111-84e9-000d3a8014e4",
+          "x-ms-isGlobal": false,
+          "x-ms-optionsetdisplayname": "Government Agency",
+          "x-ms-optionSetType": "Picklist"
+        },
+        "a365_governmentagencyname": {
+          "type": "string",
+          "title": "a365_governmentagencyname",
+          "x-ms-dataverse-attribute": "a365_governmentagencyname",
+          "x-ms-dataverse-type": "VirtualType",
+          "x-ms-schema-name": "a365_governmentagencyName",
+          "x-ms-read-only": true
+        },
+        "a365_governmentcomplianceid": {
+          "type": "string",
+          "title": "Government Compliance",
+          "x-ms-dataverse-attribute": "a365_governmentcomplianceid",
+          "x-ms-dataverse-type": "UniqueidentifierType",
+          "x-ms-schema-name": "a365_GovernmentComplianceId",
+          "x-ms-dataverse-primary-id": true,
+          "required": true,
+          "x-ms-keyType": "primary"
+        },
+        "a365_month": {
+          "type": "string",
+          "title": "Month",
+          "x-ms-dataverse-attribute": "a365_month",
+          "x-ms-dataverse-type": "IntegerType",
+          "x-ms-schema-name": "a365_Month"
+        },
+        "a365_name": {
+          "type": "string",
+          "title": "Name",
+          "x-ms-dataverse-attribute": "a365_name",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "a365_Name",
+          "x-ms-dataverse-primary-name": true,
+          "maxLength": 850
+        },
+        "a365_paidby": {
+          "type": "string",
+          "title": "Paid By",
+          "x-ms-dataverse-attribute": "a365_paidby",
+          "x-ms-dataverse-type": "LookupType",
+          "x-ms-schema-name": "a365_PaidBy"
+        },
+        "a365_paidbyname": {
+          "type": "string",
+          "title": "a365_paidbyname",
+          "x-ms-dataverse-attribute": "a365_paidbyname",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "a365_PaidByName",
+          "x-ms-read-only": true,
+          "maxLength": 200
+        },
+        "a365_paidbyyominame": {
+          "type": "string",
+          "title": "a365_paidbyyominame",
+          "x-ms-dataverse-attribute": "a365_paidbyyominame",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "a365_PaidByYomiName",
+          "x-ms-read-only": true,
+          "maxLength": 200
+        },
+        "a365_paidon": {
+          "type": "string",
+          "title": "Paid On",
+          "x-ms-dataverse-attribute": "a365_paidon",
+          "x-ms-dataverse-type": "DateTimeType",
+          "x-ms-schema-name": "a365_PaidOn"
+        },
+        "a365_paymentdate": {
+          "type": "string",
+          "title": "Payment Date",
+          "x-ms-dataverse-attribute": "a365_paymentdate",
+          "x-ms-dataverse-type": "DateTimeType",
+          "x-ms-schema-name": "a365_PaymentDate"
+        },
+        "a365_paymenttype": {
+          "type": "string",
+          "title": "Payment Type",
+          "x-ms-dataverse-attribute": "a365_paymenttype",
+          "x-ms-dataverse-type": "PicklistType",
+          "x-ms-schema-name": "a365_PaymentType",
+          "enum": [],
+          "x-ms-enum-values": [],
+          "Color": [],
+          "x-ms-optionsetmetadataid": "697e7ef1-5eed-f111-84e9-000d3a8014e4",
+          "x-ms-isGlobal": false,
+          "x-ms-optionsetdisplayname": "Payment Type",
+          "x-ms-optionSetType": "Picklist"
+        },
+        "a365_paymenttypename": {
+          "type": "string",
+          "title": "a365_paymenttypename",
+          "x-ms-dataverse-attribute": "a365_paymenttypename",
+          "x-ms-dataverse-type": "VirtualType",
+          "x-ms-schema-name": "a365_paymenttypeName",
+          "x-ms-read-only": true
+        },
+        "a365_unlockedby": {
+          "type": "string",
+          "title": "Unlocked By",
+          "x-ms-dataverse-attribute": "a365_unlockedby",
+          "x-ms-dataverse-type": "LookupType",
+          "x-ms-schema-name": "a365_UnlockedBy"
+        },
+        "a365_unlockedbyname": {
+          "type": "string",
+          "title": "a365_unlockedbyname",
+          "x-ms-dataverse-attribute": "a365_unlockedbyname",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "a365_UnlockedByName",
+          "x-ms-read-only": true,
+          "maxLength": 200
+        },
+        "a365_unlockedbyyominame": {
+          "type": "string",
+          "title": "a365_unlockedbyyominame",
+          "x-ms-dataverse-attribute": "a365_unlockedbyyominame",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "a365_UnlockedByYomiName",
+          "x-ms-read-only": true,
+          "maxLength": 200
+        },
+        "a365_unlockedon": {
+          "type": "string",
+          "title": "Unlocked On",
+          "x-ms-dataverse-attribute": "a365_unlockedon",
+          "x-ms-dataverse-type": "DateTimeType",
+          "x-ms-schema-name": "a365_UnlockedOn"
+        },
+        "a365_year": {
+          "type": "string",
+          "title": "Year",
+          "x-ms-dataverse-attribute": "a365_year",
+          "x-ms-dataverse-type": "IntegerType",
+          "x-ms-schema-name": "a365_Year"
+        },
+        "createdby": {
+          "type": "string",
+          "title": "Created By",
+          "x-ms-dataverse-attribute": "createdby",
+          "x-ms-dataverse-type": "LookupType",
+          "x-ms-schema-name": "CreatedBy",
+          "x-ms-read-only": true
+        },
+        "createdbyname": {
+          "type": "string",
+          "title": "createdbyname",
+          "x-ms-dataverse-attribute": "createdbyname",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "CreatedByName",
+          "x-ms-read-only": true,
+          "maxLength": 100
+        },
+        "createdbyyominame": {
+          "type": "string",
+          "title": "createdbyyominame",
+          "x-ms-dataverse-attribute": "createdbyyominame",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "CreatedByYomiName",
+          "x-ms-read-only": true,
+          "required": true,
+          "maxLength": 100
+        },
+        "createdon": {
+          "type": "string",
+          "title": "Created On",
+          "x-ms-dataverse-attribute": "createdon",
+          "x-ms-dataverse-type": "DateTimeType",
+          "x-ms-schema-name": "CreatedOn",
+          "x-ms-read-only": true
+        },
+        "createdonbehalfby": {
+          "type": "string",
+          "title": "Created By (Delegate)",
+          "x-ms-dataverse-attribute": "createdonbehalfby",
+          "x-ms-dataverse-type": "LookupType",
+          "x-ms-schema-name": "CreatedOnBehalfBy",
+          "x-ms-read-only": true
+        },
+        "createdonbehalfbyname": {
+          "type": "string",
+          "title": "createdonbehalfbyname",
+          "x-ms-dataverse-attribute": "createdonbehalfbyname",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "CreatedOnBehalfByName",
+          "x-ms-read-only": true,
+          "maxLength": 100
+        },
+        "createdonbehalfbyyominame": {
+          "type": "string",
+          "title": "createdonbehalfbyyominame",
+          "x-ms-dataverse-attribute": "createdonbehalfbyyominame",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "CreatedOnBehalfByYomiName",
+          "x-ms-read-only": true,
+          "required": true,
+          "maxLength": 100
+        },
+        "importsequencenumber": {
+          "type": "string",
+          "title": "Import Sequence Number",
+          "x-ms-dataverse-attribute": "importsequencenumber",
+          "x-ms-dataverse-type": "IntegerType",
+          "x-ms-schema-name": "ImportSequenceNumber"
+        },
+        "modifiedby": {
+          "type": "string",
+          "title": "Modified By",
+          "x-ms-dataverse-attribute": "modifiedby",
+          "x-ms-dataverse-type": "LookupType",
+          "x-ms-schema-name": "ModifiedBy",
+          "x-ms-read-only": true
+        },
+        "modifiedbyname": {
+          "type": "string",
+          "title": "modifiedbyname",
+          "x-ms-dataverse-attribute": "modifiedbyname",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "ModifiedByName",
+          "x-ms-read-only": true,
+          "maxLength": 100
+        },
+        "modifiedbyyominame": {
+          "type": "string",
+          "title": "modifiedbyyominame",
+          "x-ms-dataverse-attribute": "modifiedbyyominame",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "ModifiedByYomiName",
+          "x-ms-read-only": true,
+          "required": true,
+          "maxLength": 100
+        },
+        "modifiedon": {
+          "type": "string",
+          "title": "Modified On",
+          "x-ms-dataverse-attribute": "modifiedon",
+          "x-ms-dataverse-type": "DateTimeType",
+          "x-ms-schema-name": "ModifiedOn",
+          "x-ms-read-only": true
+        },
+        "modifiedonbehalfby": {
+          "type": "string",
+          "title": "Modified By (Delegate)",
+          "x-ms-dataverse-attribute": "modifiedonbehalfby",
+          "x-ms-dataverse-type": "LookupType",
+          "x-ms-schema-name": "ModifiedOnBehalfBy",
+          "x-ms-read-only": true
+        },
+        "modifiedonbehalfbyname": {
+          "type": "string",
+          "title": "modifiedonbehalfbyname",
+          "x-ms-dataverse-attribute": "modifiedonbehalfbyname",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "ModifiedOnBehalfByName",
+          "x-ms-read-only": true,
+          "maxLength": 100
+        },
+        "modifiedonbehalfbyyominame": {
+          "type": "string",
+          "title": "modifiedonbehalfbyyominame",
+          "x-ms-dataverse-attribute": "modifiedonbehalfbyyominame",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "ModifiedOnBehalfByYomiName",
+          "x-ms-read-only": true,
+          "required": true,
+          "maxLength": 100
+        },
+        "organizationid": {
+          "type": "string",
+          "title": "Organization Id",
+          "x-ms-dataverse-attribute": "organizationid",
+          "x-ms-dataverse-type": "LookupType",
+          "x-ms-schema-name": "OrganizationId",
+          "x-ms-read-only": true
+        },
+        "organizationidname": {
+          "type": "string",
+          "title": "organizationidname",
+          "x-ms-dataverse-attribute": "organizationidname",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "OrganizationIdName",
+          "x-ms-read-only": true,
+          "required": true,
+          "maxLength": 100
+        },
+        "overriddencreatedon": {
+          "type": "string",
+          "title": "Record Created On",
+          "x-ms-dataverse-attribute": "overriddencreatedon",
+          "x-ms-dataverse-type": "DateTimeType",
+          "x-ms-schema-name": "OverriddenCreatedOn"
+        },
+        "statecode": {
+          "type": "string",
+          "title": "Status",
+          "x-ms-dataverse-attribute": "statecode",
+          "x-ms-dataverse-type": "StateType",
+          "x-ms-schema-name": "statecode",
+          "required": true,
+          "enum": [
+            "Active",
+            "Inactive"
+          ],
+          "x-ms-enum-values": [
+            0,
+            1
+          ],
+          "Color": [
+            null,
+            null
+          ],
+          "x-ms-optionsetmetadataid": "267e7ef1-5eed-f111-84e9-000d3a8014e4",
+          "x-ms-isGlobal": false,
+          "x-ms-optionsetdisplayname": "Status",
+          "x-ms-optionSetType": "State"
+        },
+        "statecodename": {
+          "type": "string",
+          "title": "statecodename",
+          "x-ms-dataverse-attribute": "statecodename",
+          "x-ms-dataverse-type": "VirtualType",
+          "x-ms-schema-name": "statecodeName",
+          "x-ms-read-only": true
+        },
+        "statuscode": {
+          "type": "string",
+          "title": "Status Reason",
+          "x-ms-dataverse-attribute": "statuscode",
+          "x-ms-dataverse-type": "StatusType",
+          "x-ms-schema-name": "statuscode",
+          "enum": [
+            "Active",
+            "Inactive"
+          ],
+          "x-ms-enum-values": [
+            1,
+            2
+          ],
+          "Color": [
+            null,
+            null
+          ],
+          "x-ms-optionsetmetadataid": "327e7ef1-5eed-f111-84e9-000d3a8014e4",
+          "x-ms-isGlobal": false,
+          "x-ms-optionsetdisplayname": "Status Reason",
+          "x-ms-optionSetType": "Status"
+        },
+        "statuscodename": {
+          "type": "string",
+          "title": "statuscodename",
+          "x-ms-dataverse-attribute": "statuscodename",
+          "x-ms-dataverse-type": "VirtualType",
+          "x-ms-schema-name": "statuscodeName",
+          "x-ms-read-only": true
+        },
+        "timezoneruleversionnumber": {
+          "type": "string",
+          "title": "Time Zone Rule Version Number",
+          "x-ms-dataverse-attribute": "timezoneruleversionnumber",
+          "x-ms-dataverse-type": "IntegerType",
+          "x-ms-schema-name": "TimeZoneRuleVersionNumber"
+        },
+        "utcconversiontimezonecode": {
+          "type": "string",
+          "title": "UTC Conversion Time Zone Code",
+          "x-ms-dataverse-attribute": "utcconversiontimezonecode",
+          "x-ms-dataverse-type": "IntegerType",
+          "x-ms-schema-name": "UTCConversionTimeZoneCode"
+        },
+        "versionnumber": {
+          "type": "string",
+          "title": "Version Number",
+          "x-ms-dataverse-attribute": "versionnumber",
+          "x-ms-dataverse-type": "BigIntType",
+          "x-ms-schema-name": "VersionNumber",
+          "x-ms-read-only": true
+        }
+      },
+      "required": [
+        "a365_governmentcomplianceid",
+        "createdbyyominame",
+        "createdonbehalfbyyominame",
+        "modifiedbyyominame",
+        "modifiedonbehalfbyyominame",
+        "organizationidname",
+        "statecode"
+      ]
+    }
+  }
+}

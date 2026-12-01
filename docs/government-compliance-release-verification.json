@@ -1,0 +1,34 @@
+﻿{
+    "VerifiedAt":  "2026-12-01T10:07:33.1098276Z",
+    "Environment":  "https://org9a7651f0.crm5.dynamics.com",
+    "Solution":  "A365_DailyOperations",
+    "ServerVersion":  "1.0.0.5",
+    "ServerAssemblySha256":  "90A42EC351B76C83FE51E77374BA960985B25DBD04C7F772EDF11FC7E3A715AE",
+    "ExportedAssemblyMatchesTestedBuild":  true,
+    "ExportedPrimaryNameRequiredLevel":  "none",
+    "ApplicationTestsPassed":  600,
+    "ApplicationTestFilesPassed":  58,
+    "TargetedModuleTestsPassed":  23,
+    "ServerContractAssertionsPassed":  150,
+    "LintPassed":  true,
+    "BuildPassed":  true,
+    "ExistingLargeChunkWarnings":  true,
+    "ModuleBrowserWidthsPassed":  [
+                                      1280,
+                                      390
+                                  ],
+    "LedgerBrowserWidthsPassed":  [
+                                      1280,
+                                      390
+                                  ],
+    "BrowserData":  "Synthetic SDK boundary only; no live writes",
+    "ReadOnlyLiveChecksPassed":  12,
+    "OrdinaryEmployeeAccountsVerified":  0,
+    "AdminAdditiveGrantsApplied":  13,
+    "ExistingPrivilegesPreserved":  true,
+    "PaymentTypeSetupDeferredByOwner":  true,
+    "Attachments":  "Dataverse Notes on Compliance Evidence; no SharePoint required",
+    "AppDeployed":  false,
+    "FinancialOrDocumentBusinessRecordsWritten":  false,
+    "FullLiveFinancialDocumentSecurityAcceptanceComplete":  false
+}

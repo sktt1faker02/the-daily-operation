@@ -1,0 +1,90 @@
+﻿{
+    "Date":  "2026-12-01",
+    "Environment":  "https://org9a7651f0.crm5.dynamics.com",
+    "Role":  "A365 - Payroll Admin",
+    "RoleId":  "6217c17c-3ea8-f111-aaad-000d3a853079",
+    "ProposedMissingGrants":  [
+                                  {
+                                      "PrivilegeName":  "prvCreatea365_GovernmentCompliance",
+                                      "PrivilegeId":  "dc7c8baa-a5b0-478f-8ddd-01c991846b01",
+                                      "BusinessUnitId":  "7d92ad23-78a3-f111-aaae-00224816cd1e",
+                                      "Depth":  "Global"
+                                  },
+                                  {
+                                      "PrivilegeName":  "prvReada365_GovernmentCompliance",
+                                      "PrivilegeId":  "dc98b0fd-67bb-4dfe-a3c5-a19ced056512",
+                                      "BusinessUnitId":  "7d92ad23-78a3-f111-aaae-00224816cd1e",
+                                      "Depth":  "Global"
+                                  },
+                                  {
+                                      "PrivilegeName":  "prvWritea365_GovernmentCompliance",
+                                      "PrivilegeId":  "504199bf-ea9c-4dff-b87a-dfe5e81cfdb4",
+                                      "BusinessUnitId":  "7d92ad23-78a3-f111-aaae-00224816cd1e",
+                                      "Depth":  "Global"
+                                  },
+                                  {
+                                      "PrivilegeName":  "prvAppenda365_GovernmentCompliance",
+                                      "PrivilegeId":  "40ac7220-d6a0-4e8d-bf3a-5557137f7744",
+                                      "BusinessUnitId":  "7d92ad23-78a3-f111-aaae-00224816cd1e",
+                                      "Depth":  "Global"
+                                  },
+                                  {
+                                      "PrivilegeName":  "prvAppendToa365_GovernmentCompliance",
+                                      "PrivilegeId":  "a699284c-0e95-4f92-90d5-b23cb0bbc7a0",
+                                      "BusinessUnitId":  "7d92ad23-78a3-f111-aaae-00224816cd1e",
+                                      "Depth":  "Global"
+                                  },
+                                  {
+                                      "PrivilegeName":  "prvCreatea365_ComplianceEvidence",
+                                      "PrivilegeId":  "2cf79262-6d56-4bfb-bb40-acc8ea45e885",
+                                      "BusinessUnitId":  "7d92ad23-78a3-f111-aaae-00224816cd1e",
+                                      "Depth":  "Global"
+                                  },
+                                  {
+                                      "PrivilegeName":  "prvReada365_ComplianceEvidence",
+                                      "PrivilegeId":  "9aca2ccd-bb29-4361-9d71-663a54b7be81",
+                                      "BusinessUnitId":  "7d92ad23-78a3-f111-aaae-00224816cd1e",
+                                      "Depth":  "Global"
+                                  },
+                                  {
+                                      "PrivilegeName":  "prvWritea365_ComplianceEvidence",
+                                      "PrivilegeId":  "9d891b28-ac78-423a-ac0c-e3b964ecfd01",
+                                      "BusinessUnitId":  "7d92ad23-78a3-f111-aaae-00224816cd1e",
+                                      "Depth":  "Global"
+                                  },
+                                  {
+                                      "PrivilegeName":  "prvAppenda365_ComplianceEvidence",
+                                      "PrivilegeId":  "d6699e3a-cdb5-4227-ba7b-d13d679122d6",
+                                      "BusinessUnitId":  "7d92ad23-78a3-f111-aaae-00224816cd1e",
+                                      "Depth":  "Global"
+                                  },
+                                  {
+                                      "PrivilegeName":  "prvAppendToa365_ComplianceEvidence",
+                                      "PrivilegeId":  "01db21c5-6a84-427a-a56d-f2098e14ecd7",
+                                      "BusinessUnitId":  "7d92ad23-78a3-f111-aaae-00224816cd1e",
+                                      "Depth":  "Global"
+                                  },
+                                  {
+                                      "PrivilegeName":  "prvCreateNote",
+                                      "PrivilegeId":  "dd78a732-386c-442a-be37-c9353c34c997",
+                                      "BusinessUnitId":  "7d92ad23-78a3-f111-aaae-00224816cd1e",
+                                      "Depth":  "Basic"
+                                  },
+                                  {
+                                      "PrivilegeName":  "prvReadNote",
+                                      "PrivilegeId":  "3260ad79-203d-41fd-bf2c-f853a5d93483",
+                                      "BusinessUnitId":  "7d92ad23-78a3-f111-aaae-00224816cd1e",
+                                      "Depth":  "Basic"
+                                  },
+                                  {
+                                      "PrivilegeName":  "prvAppendNote",
+                                      "PrivilegeId":  "5c270b76-3087-4f97-bbce-678ecc588fba",
+                                      "BusinessUnitId":  "7d92ad23-78a3-f111-aaae-00224816cd1e",
+                                      "Depth":  "Basic"
+                                  }
+                              ],
+    "Applied":  true,
+    "UnrelatedPrivilegesPreserved":  true,
+    "AssignmentsChanged":  false,
+    "EmployeeGrantsAdded":  false
+}
