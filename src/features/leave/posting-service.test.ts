@@ -213,6 +213,20 @@ describe("Transactional Leave client boundary", () => {
 
 describe("Leave refresh server contract", () => {
   const reviewed = { refreshVersion: 1 as const, year: 2026, periodStart: "2026-01-01", employeeCount: 2, canApply: true, employees: Array.from({ length: 2 }, (_, index) => ({ employeeId: "10000000-0000-0000-0000-00000000000" + (index + 1), employeeName: `Employee ${index + 1}`, beforeVL: 17.83, beforeSL: 9, earnedVL: 8.33, usedVL: 2, usedSL: 1, convertedVL: 1, VL: 5.33, SL: 4, issue: null })), version: "a".repeat(64) }
+  it("accepts a mixed roster with regular and probationary SL entitlements", async () => {
+    const mixed = { ...reviewed, employees: [reviewed.employees[0], { ...reviewed.employees[1], beforeVL: 0, beforeSL: 0, earnedVL: 0, usedVL: 0, usedSL: 0, convertedVL: 0, VL: 0, SL: 0 }] }
+    vi.mocked(A365_LeaveCommandService.a365_LeaveCommand).mockResolvedValueOnce(success(mixed))
+    expect(await postingService.refreshPreview()).toEqual(mixed)
+    expect(A365_LeaveCommandService.a365_LeaveCommand).toHaveBeenCalledOnce()
+    expect(readRequest(0)).toEqual({ command: "refreshPreview" })
+  })
+  it("retains a blocked negative preview for past paid usage with no SL entitlement", async () => {
+    const blocked = { ...reviewed, canApply: false, employees: reviewed.employees.map(row => ({ ...row, usedSL: 1, SL: -1, issue: "Recorded usage exceeds entitlement." })) }
+    vi.mocked(A365_LeaveCommandService.a365_LeaveCommand).mockResolvedValueOnce(success(blocked))
+    expect(await postingService.refreshPreview()).toEqual(blocked)
+    vi.mocked(A365_LeaveCommandService.a365_LeaveCommand).mockResolvedValueOnce(success({ ...blocked, canApply: true }))
+    await expect(postingService.refreshPreview()).rejects.toMatchObject({ uncertain: false })
+  })
   it("uses the existing generated command and the exact reviewed refresh identity", async () => {
     vi.mocked(A365_LeaveCommandService.a365_LeaveCommand).mockResolvedValueOnce(success(reviewed))
     expect(await postingService.refreshPreview()).toEqual(reviewed)
@@ -234,6 +248,7 @@ describe("Leave refresh server contract", () => {
       { resetVersion: 1, year: 2026, VL: 10, SL: 5 },
       { ...reviewed, employees: [reviewed.employees[0], reviewed.employees[0]] },
       { ...reviewed, employees: reviewed.employees.map(row => ({ ...row, VL: 10 })) },
+      { ...reviewed, employees: reviewed.employees.map(row => ({ ...row, usedSL: 1, SL: 3 })) },
       { ...reviewed, employees: reviewed.employees.map(row => ({ ...row, usedSL: 6, SL: -1 })) },
     ]) {
       vi.mocked(A365_LeaveCommandService.a365_LeaveCommand).mockResolvedValueOnce(success(response))

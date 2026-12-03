@@ -294,12 +294,26 @@ public static class PartialPaidLeaveTests
         Check((string)fake.Send(new Request { command = "autoAll" })["status"] == "queued", "A later admin visit rechecks all employees without duplicating credits");
         Check(!fake.Rows.Any(row => row.LogicalName == "a365_leavecashconversion" || row.LogicalName == "a365_leave"), "Automatic sync creates neither conversion nor dummy leave");
         Check(fake.Rows.Single(row => row.Id == pastCredit.Id).GetAttributeValue<decimal>("a365_days") == 12m, "Automatic catch-up and eligibility corrections preserve prior-year records");
+        var unauthorizedWorker = new Fake(); unauthorizedWorker.Send(new Request { command = "autoAll" });
+        var unauthorizedJob = unauthorizedWorker.Rows.Single(row => row.Id == jobId);
+        var unauthorizedStep = new Request { command = "autoStep", version = unauthorizedJob.GetAttributeValue<string>("a365_token") };
+        unauthorizedWorker.Context.UserId = Guid.NewGuid();
+        rejected = false; try { unauthorizedWorker.Send(unauthorizedStep); } catch { rejected = true; }
+        Check(rejected && !unauthorizedWorker.Rows.Any(row => row.LogicalName == "a365_leavecredittransaction"), "An initiating admin cannot authorize a non-admin effective worker caller");
+        unauthorizedWorker.Context.UserId = unauthorizedWorker.User;
+        var mismatchedState = Json.Deserialize<Dictionary<string, object>>(unauthorizedJob.GetAttributeValue<string>("a365_name").Substring("AUTO-CREDITS:".Length));
+        mismatchedState["requestedBy"] = Guid.NewGuid().ToString("D");
+        unauthorizedWorker.Rows.Single(row => row.Id == jobId)["a365_name"] = "AUTO-CREDITS:" + Json.Serialize(mismatchedState);
+        rejected = false; try { unauthorizedWorker.Send(unauthorizedStep); } catch { rejected = true; }
+        Check(rejected && !unauthorizedWorker.Rows.Any(row => row.LogicalName == "a365_leavecredittransaction"), "A worker caller must match the saved requesting admin");
         var worker = new Fake(); worker.Send(new Request { command = "autoAll" });
         var image = new Entity("a365_leavecoordination", jobId);
         foreach (var field in worker.Rows.Single(row => row.Id == jobId).Attributes) image[field.Key] = field.Value;
-        var asyncContext = new RemoteExecutionContext { MessageName = "Create", PrimaryEntityName = "a365_leavecoordination", PrimaryEntityId = jobId, Mode = 1, Stage = 40, InitiatingUserId = worker.User };
+        var asyncContext = new RemoteExecutionContext { MessageName = "Create", PrimaryEntityName = "a365_leavecoordination", PrimaryEntityId = jobId, Mode = 1, Stage = 40, InitiatingUserId = Guid.NewGuid() };
         asyncContext.PostEntityImages["CreditJob"] = image;
+        worker.Context.InitiatingUserId = Guid.NewGuid(); // system-originated async job
         new AutomaticCreditWorker().Execute(new WorkerServices(worker, asyncContext));
+        worker.Context.InitiatingUserId = worker.User; // status read by the admin
         Check((string)worker.Send(new Request { command = "autoStatus" })["status"] == "completed", "Asynchronous worker completes without a browser polling loop");
         count = worker.Rows.Count; new AutomaticCreditWorker().Execute(new WorkerServices(worker, asyncContext));
         Check(worker.Rows.Count == count, "Re-delivered async worker event is harmless");
@@ -318,12 +332,13 @@ public static class PartialPaidLeaveTests
         Check((string)failedWorker.Send(new Request { command = "autoStatus" })["status"] == "completed", "Failed worker resumes safely after fixing the setup issue");
         return checks;
     }
-    private sealed class WorkerServices : IServiceProvider
+    private sealed class WorkerServices : IServiceProvider, IOrganizationServiceFactory
     {
         private readonly Fake fake;
         private readonly RemoteExecutionContext context;
         public WorkerServices(Fake service, RemoteExecutionContext execution) { fake = service; context = execution; }
-        public object GetService(Type type) { return type == typeof(IPluginExecutionContext) ? (object)context : type == typeof(IOrganizationServiceFactory) ? fake : null; }
+        public object GetService(Type type) { return type == typeof(IPluginExecutionContext) ? (object)context : type == typeof(IOrganizationServiceFactory) ? this : null; }
+        public IOrganizationService CreateOrganizationService(Guid? user) { fake.WorkerUser = user; return fake; }
     }
     private static void Check(bool condition, string message) { if (!condition) throw new Exception(message); checks++; }
     private sealed class Fake : IOrganizationService, IOrganizationServiceFactory, IServiceProvider
@@ -350,10 +365,11 @@ public static class PartialPaidLeaveTests
         public readonly Guid User = Guid.NewGuid(), Employee = Guid.NewGuid();
         public bool IsAdmin = true, FailDelete, PageEmployees, PageSources, FailConversion;
         public Guid FailResetEmployee;
+        public Guid? WorkerUser;
         public readonly RemoteExecutionContext Context;
         public Fake()
         {
-            Context = new RemoteExecutionContext { MessageName = "a365_LeaveCommand", IsInTransaction = true, InitiatingUserId = User };
+            Context = new RemoteExecutionContext { MessageName = "a365_LeaveCommand", IsInTransaction = true, InitiatingUserId = User, UserId = User };
             var today = DateTime.UtcNow.AddHours(8).Date;
             var employee = new Entity("a365_employee", Employee);
             employee["a365_name"] = "Synthetic employee"; employee["a365_datehired"] = today.AddYears(-2);
@@ -368,7 +384,7 @@ public static class PartialPaidLeaveTests
         public EntityCollection RetrieveMultiple(QueryBase input)
         {
             var query = (QueryExpression)input;
-            if (query.EntityName == "role") return new EntityCollection(IsAdmin ? new List<Entity> { new Entity("role", Guid.NewGuid()) } : new List<Entity>());
+            if (query.EntityName == "role") return new EntityCollection(IsAdmin && RoleLinks(query.LinkEntities).Any(condition => condition.AttributeName == "systemuserid" && Object.Equals(condition.Values[0], User)) ? new List<Entity> { new Entity("role", Guid.NewGuid()) } : new List<Entity>());
             IEnumerable<Entity> rows = Rows.Where(row => row.LogicalName == query.EntityName);
             foreach (var condition in query.Criteria.Conditions)
                 rows = rows.Where(row => {
@@ -384,6 +400,12 @@ public static class PartialPaidLeaveTests
             return new EntityCollection(rows.Take(query.TopCount ?? 5000).ToList());
         }
         public Entity Retrieve(string table, Guid id, ColumnSet columns) { return Rows.Single(row => row.LogicalName == table && row.Id == id); }
+        private static IEnumerable<ConditionExpression> RoleLinks(IEnumerable<LinkEntity> links) {
+            foreach (var link in links) {
+                foreach (var condition in link.LinkCriteria.Conditions) yield return condition;
+                foreach (var condition in RoleLinks(link.LinkEntities)) yield return condition;
+            }
+        }
         public Guid Create(Entity row) { if (row.LogicalName == "a365_leavecredittransaction" && row.GetAttributeValue<EntityReference>("a365_employee") != null && row.GetAttributeValue<EntityReference>("a365_employee").Id == FailResetEmployee) throw new InvalidPluginExecutionException("Synthetic reset write failure"); GuardMutation("Create", row); if (row.Id == Guid.Empty) row.Id = Guid.NewGuid(); Rows.Add(row); return row.Id; }
         public void Update(Entity row) { GuardMutation("Update", row); if (FailConversion && row.LogicalName == "a365_leavecashconversion") throw new InvalidPluginExecutionException("Synthetic conversion reset failure"); var saved = Retrieve(row.LogicalName, row.Id, null); foreach (var field in row.Attributes) saved[field.Key] = field.Value; if (row.LogicalName == "a365_leaveconversionyear") saved["versionnumber"] = saved.GetAttributeValue<long>("versionnumber") + 1; }
         public void Delete(string table, Guid id)
@@ -395,7 +417,13 @@ public static class PartialPaidLeaveTests
             Rows.RemoveAll(row => row.LogicalName == table && row.Id == id);
         }
         public OrganizationResponse Execute(OrganizationRequest request) {
-            if (request.RequestName == "a365_LeaveCommand") { var response = new OrganizationResponse(); response.Results["Response"] = Json.Serialize(Send(Json.Deserialize<Request>((string)request["Request"]))); return response; }
+            if (request.RequestName == "a365_LeaveCommand") {
+                var effectiveBefore = Context.UserId;
+                try {
+                    if (WorkerUser.HasValue) Context.UserId = WorkerUser.Value;
+                    var response = new OrganizationResponse(); response.Results["Response"] = Json.Serialize(Send(Json.Deserialize<Request>((string)request["Request"]))); return response;
+                } finally { Context.UserId = effectiveBefore; }
+            }
             var update = request as Microsoft.Xrm.Sdk.Messages.UpdateRequest; if (update == null) throw new Exception("Unexpected action"); var current = Retrieve(update.Target.LogicalName, update.Target.Id, null); if (update.Target.RowVersion != current.GetAttributeValue<long>("versionnumber").ToString()) throw new InvalidPluginExecutionException("Synthetic concurrent header change"); Update(update.Target); return new Microsoft.Xrm.Sdk.Messages.UpdateResponse(); }
         public void Associate(string table, Guid id, Relationship r, EntityReferenceCollection e) { throw new Exception("Unexpected associate"); }
         public void Disassociate(string table, Guid id, Relationship r, EntityReferenceCollection e) { throw new Exception("Unexpected disassociate"); }

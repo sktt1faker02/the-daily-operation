@@ -41,6 +41,18 @@ beforeEach(() => {
 function renderPage() { return render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}><LeaveHistoryPage /></QueryClientProvider>) }
 
 describe("personal Leave History", () => {
+  it("reads only existing personal history when automatic credits fail and restores balances after retry", async () => {
+    vi.mocked(automaticCreditService.personal).mockRejectedValueOnce(new Error("Unknown Leave command")).mockResolvedValue({ eligible: true })
+    renderPage()
+    expect(await screen.findByRole("alert")).toHaveTextContent("Balances are not confirmed current")
+    expect(await screen.findByRole("button", { name: "View Recorded leave" })).toBeEnabled()
+    expect(screen.queryByRole("region", { name: "Leave balances" })).not.toBeInTheDocument()
+    expect(requests.some(request => request.command === "myCredits")).toBe(false)
+    expect(requests.every(request => request.command === "myLeaves" && request.employeeId === employeeId)).toBe(true)
+    await userEvent.click(screen.getByRole("button", { name: "Retry leave update" }))
+    expect(await screen.findByRole("region", { name: "Leave balances" })).toBeVisible()
+    expect(requests.every(request => request.employeeId === employeeId)).toBe(true)
+  })
   it("shows the partially paid breakdown and unpaid date in a single read-only record", async () => {
     const days = [26, 27, 28, 29, 30].map((date, index) => ({ date: `2026-10-${date}`, paidDays: index < 4 ? 1 : 0, unpaidDays: index < 4 ? 0 : 1 }))
     vi.mocked(A365_LeaveCommandService.a365_LeaveCommand).mockImplementation(async raw => {

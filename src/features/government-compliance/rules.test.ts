@@ -4,6 +4,10 @@ import type { ComplianceOptions, ItemValues } from "./types"
 const options: ComplianceOptions = { agencies: [{ value: 1, label: "BIR" }], paymentTypes: [{ value: 7, label: "Owner's configured type" }], maxEncodedFileBytes: 8, blockedExtensions: "exe;cmd" }
 const item: ItemValues = { year: "2026", month: "12", agency: "1", paymentType: "7", dueDate: "2027-01-20", amount: "" }
 describe("Government Compliance rules", () => {
+  it.each(["eml", "csv", "xls", "xlsx", "doc", "docx", "pptx", "pdf", "jpg", "jpeg", "png"])("accepts .%s attachments when permitted by the environment", extension => {
+    expect(() => validateFile(new File(["1"], `attachment.${extension}`), options)).not.toThrow()
+    expect(() => validateFile(new File(["1"], `attachment.${extension}`), { ...options, blockedExtensions: extension })).toThrow(/blocked/)
+  })
   it("defaults the list to the Manila month at the UTC boundary", () => {
     expect(manilaMonth(new Date("2026-11-30T16:00:00Z"))).toEqual({ year: "2026", month: "12" })
     expect(manilaMonth(new Date("2026-11-30T15:59:59Z"))).toEqual({ year: "2026", month: "11" })

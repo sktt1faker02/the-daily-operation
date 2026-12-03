@@ -94,7 +94,11 @@ export const postingService = {
       const verified = row as LeaveRefreshEmployee
       const id = requireGuid(verified.employeeId)
       if (ids.has(id) || verified.earnedVL < 0 || verified.earnedVL > 10 || verified.usedVL < 0 || verified.usedSL < 0 || verified.convertedVL < 0 || verified.convertedVL > 5 ||
-        Math.round(verified.VL * 100) !== Math.round((verified.earnedVL - verified.usedVL - verified.convertedVL) * 100) || Math.round(verified.SL * 100) !== Math.round((5 - verified.usedSL) * 100) ||
+        Math.round(verified.VL * 100) !== Math.round((verified.earnedVL - verified.usedVL - verified.convertedVL) * 100) ||
+        // The server applies employment eligibility: probationary 0 SL,
+        // regular 5 SL. Validate the returned entitlement without assuming 5
+        // for every employee in a mixed roster.
+        ![0, 500].includes(Math.round((verified.SL + verified.usedSL) * 100)) ||
         (result.canApply && (verified.VL < 0 || verified.SL < 0 || verified.issue !== null))) throw new LeavePostingError("The employee balance preview is inconsistent. Refresh and try again.", false)
       ids.add(id)
     }

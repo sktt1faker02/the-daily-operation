@@ -8,11 +8,16 @@ export const complianceKeys = {
   options: ["government-compliance", "options"] as const,
   month: (month: Month) => ["government-compliance", "month", month.year, month.month] as const,
   detail: (id: string) => ["government-compliance", "detail", id] as const,
+  file: (itemId: string, evidenceId: string) => ["government-compliance", "file", itemId, evidenceId] as const,
 }
 export function useComplianceOptions() { return useQuery({ queryKey: complianceKeys.options, queryFn: complianceService.options, retry: false }) }
 export function useComplianceMonths() { return useQuery({ queryKey: complianceKeys.months, queryFn: complianceService.months, retry: false }) }
 export function useComplianceList(month: Month, cursor?: string, search = "") { return useQuery({ queryKey: [...complianceKeys.month(month), cursor, search], queryFn: () => search ? complianceService.list(month, cursor, search) : complianceService.list(month, cursor), retry: false }) }
-export function useComplianceDetail(id: string) { return useQuery({ queryKey: complianceKeys.detail(id), queryFn: () => complianceService.detail(id), retry: false }) }
+export function useComplianceDetail(id: string | undefined) { return useQuery({ queryKey: complianceKeys.detail(id ?? "new"), queryFn: () => {
+  if (!id) throw new Error("Select a compliance item.")
+  return complianceService.detail(id)
+}, enabled: Boolean(id), retry: false }) }
+export function useComplianceFile(itemId: string, evidenceId: string) { return useQuery({ queryKey: complianceKeys.file(itemId, evidenceId), queryFn: () => complianceService.file(itemId, evidenceId), retry: false, gcTime: 0, staleTime: Infinity, refetchOnWindowFocus: false }) }
 export function useDeleteComplianceMonth(month: Month) {
   const client = useQueryClient()
   return useMutation({

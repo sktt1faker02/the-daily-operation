@@ -3,6 +3,155 @@
 Record each delivery with date, outcome, affected files/features, verification and
 remaining limits, following the existing Payroll/Leave/Ledger documentation pattern.
 
+## 2026-12-03 - Preview Word DOCX attachments inside the app
+
+**Cause/outcome:** Word files were reaching the intentionally unsupported-format
+branch of the PDF/image-only viewer. Added a local read-only DOCX content renderer
+for headings, text, basic formatting, tables and supported embedded raster images.
+Filename detection also handles generic/legacy MIME types. Conversion failures
+keep Download and retry; the original Word layout remains available by download.
+
+**Files/features:** attachment preview, Word preview component/conversion service,
+Mammoth browser types, pinned mammoth/dompurify dependencies and lockfile, synthetic
+DOCX fixture/generator, converter/component tests, browser checks and plan/UI notes.
+Converter/sanitizer code loads only when Word is opened (separate ~338 KB chunk).
+External file access/embedded style maps are disabled; generated HTML is sanitized
+to content tags with no scripts, CSS, active links or external image/frame resources.
+No document upload to an external viewer, stored-file modification or backend change.
+
+**Verification:** real-DOCX conversion, formatting/table, sanitizer and error-fallback
+targeted cases pass. Source lint and production build pass with existing bundle
+warnings. Desktop/mobile Playwright passes actual DOCX heading/table rendering,
+unsafe-link removal and byte-identical original download, alongside existing flows.
+All 678 tests in 64 files pass using
+`npm.cmd test -- --maxWorkers=2 --testTimeout=15000`. Source lint used the
+documented generated-folder exclusions. Link/path and diff checks pass.
+npm audit reports 17 findings in unchanged existing
+framework/toolchain packages; added helpers are not listed. No blind audit fixes.
+No live record/schema/role changes or deployment. Hosted/CSP checks and the owner's
+actual private Word document remain unverified.
+
+## 2026-12-03 - Filename links and read-only attachment previews
+
+**Outcome:** replaced attachment-column Open buttons with saved filenames. Clicking
+loads a read-only PDF/image preview; unsupported Office/CSV/email types offer a
+download. Empty/incomplete/error states are explicit. All upload/change/retry/remove
+controls now belong to Add/Edit. Removed the old column evidence dialog; removal
+is staged in Edit until Save with Keep current and stable retry operations.
+
+**Files/features:** month page, attachment cells/preview, file service and query
+hooks, item form/save composition, focused tests and desktop/mobile checks,
+plan/UI notes. Shared visible-row metadata avoids one request per column; bodies
+load only after selection. Blob URLs/body cache are released on close. Existing
+backend commands, authorization and immutable Notes storage are reused.
+
+**Verification:** all 670 application tests in 63 files pass using
+`npm.cmd test -- --maxWorkers=2 --testTimeout=15000`. Source lint passes with the
+documented generated-artifact exclusions; production build passes with existing
+chunk warnings. Desktop/mobile Playwright at 1280x1000 and 390x844 passes filename
+links (including long Word filenames wrapping without hiding row actions),
+read-only PDF/image views, email download, exact selected-file read counts,
+no column upload actions and staged removal while Notes remain. Stable screenshots
+were inspected. The first overlapping run hit Vite startup and DOM-query timeouts;
+checks were separated, with a longer cold-start wait. The final long-filename
+run also required a warmed-server retry after navigation timeout, then passed at
+both viewport sizes. Link and diff checks pass.
+No live data, schema, role or deployment changes. Prior replacement server update
+remains pending; hosted preview/CSP and live access/concurrency are unverified.
+
+## 2026-12-03 - Change attachments in Edit and simplify the dialog
+
+**Outcome:** added Change attachment / Keep current controls to saved attachment
+cards. Replacements are staged until Save item. The wider dialog shows details
+and attachment panels side by side on desktop and stacked on mobile, with a fixed
+header/footer, concise help, download icons and filenames shown once.
+
+`complianceEvidenceReplace` validates the reviewed references and atomically saves
+a new file while deactivating the old references. Failed replacements preserve the
+active original, copied sources and all historical bytes. Existing upload retries,
+Paid protection and partial-save messages remain. No new schema or role changes.
+
+**Files/features:** item form, save/upload composition, compliance service and server
+command, focused service/form/server tests, desktop/mobile checks, plan/UI notes.
+Local plugin is compiled; deployment to Dev has not been performed. The Change
+control needs this server update before replacement saves work against Dataverse.
+
+**Verification:** all 662 application tests in 62 files pass with
+`npm.cmd test -- --maxWorkers=2 --testTimeout=15000`; the final form/status check
+also passes all 12 cases. Signed plugin compilation and 267 Ledger/compliance
+server assertions pass, including rollback at every replacement write, stale
+reference detection, legacy multi-reference replacement, copied source preservation,
+blocked/oversized files, Paid/employee rejection and durable receipt replay.
+Source lint passes with documented generated-folder exclusions; production build
+passes with existing chunk-size warnings. Playwright passes at 1280x1000 and
+390x844, including Change/Keep current/Cancel, failure/retry with the original
+kept, filenames shown once, two desktop panels, no horizontal overflow and visible
+header/footer. Stable screenshots were inspected. Link/path and diff checks pass.
+Live role isolation, audit, lock contention and hosted behavior remain unverified.
+App/server deployment has not been performed; replacement requires the plugin
+update in the confirmed target environment.
+
+## 2026-12-03 - Attach files from the Add/Edit item dialog
+
+**Outcome:** added one optional file picker for each evidence field below Amount
+Due in Add/Edit. The filename supplies its evidence label. Existing evidence stays
+visible and downloadable; unfinished originals can be retried here. Completed or
+legacy references are preserved and use the existing column dialog for removal.
+
+Saving writes item details first, then the selected files; it closes only after
+all files finish. A partial failure states that the item is saved, keeps selected
+files and reviewed values, and retries only unfinished work with stable operation
+identities. No item or completed file is saved again during recovery. Closing
+preserves saved work but requires reselecting unfinished files after reopening.
+
+**Files/features:** item form, optional-ID detail hook, focused save/upload service,
+service/form tests, combined desktop/mobile browser flows, plan and UI notes.
+Existing backend commands, schema, roles, storage and financial behavior are reused.
+No new server, schema, permissions, live data or deployment changes.
+
+**Verification:** all 654 application tests in 62 files pass using
+`npm.cmd test -- --maxWorkers=2 --testTimeout=15000`, including 45 focused form,
+recovery and module UI cases. The final regression includes a failed upload whose
+following detail refresh also fails; recovery remains available and retains the
+selected file. Source lint passes with documented generated-folder exclusions
+(`npm.cmd run lint -- --ignore-pattern "artifacts/**" --ignore-pattern "**/.work/**"`).
+Production build passes with existing large-chunk warnings. Desktop/mobile
+Playwright at 1280px/390px passes cancellation, all three files in Edit, a failed
+second upload with no duplicate save/first file, reopening and email download.
+Stable dialog screenshots were inspected; local links and `git diff --check` pass.
+Real-user upload permissions and hosted runtime remain unverified. No deployment.
+
+## 2026-12-03 - One uploaded attachment per evidence field
+
+**Outcome:** removed URL entry and the File/URL selector. Source Document,
+Confirmation Email Link and Payment Receipt each accept one optional file, up to
+three per compliance item. Office, Excel, CSV, PDF, saved email (.eml) and images
+such as JPG/PNG use the existing environment size/blocked-extension rules.
+Incomplete references reserve their field and preserve upload recovery. Existing
+links and multiple references remain accessible/removable, including copied
+history. Replacement requires reference removal; stored bytes are not deleted.
+Paid protection, copy provenance and payment/Ledger behavior are preserved.
+
+**Files/features:** evidence dialog/service, command and native-write guard,
+server/UI/rules tests, desktop/mobile browser checks, PLANS and UI notes.
+The server uses existing transaction locking and schema. No schema, role, live
+record changes, migration, plugin deployment or hosted Code App push performed.
+
+**Verification:** all 638 application tests in 60 files pass using
+`npm.cmd test -- --maxWorkers=2 --testTimeout=15000`. The first overlapping run
+hit cold-start/default-timeout failures, including unrelated Leave tests; the
+complete rerun passes. Source lint passes with the documented generated-folder
+exclusions (`npm.cmd run lint -- --ignore-pattern "artifacts/**" --ignore-pattern
+"**/.work/**"`); plain artifact traversal was stopped. Production build passes
+with existing large-chunk warnings. Desktop/mobile Playwright at 1280px/390px
+passes, including file-only/single-file controls and upload retry/reopening;
+the first concurrent run timed out fetching a Vite module. Signed plugin
+compilation and 235 Ledger/compliance server contract assertions pass. Local
+Markdown link targets and `git diff --check` pass.
+Contract rollback is simulated; live concurrency, direct-user permissions,
+real-file upload/download and hosted runtime remain unverified. Server enforcement
+requires deployment of the compiled plugin to the confirmed target environment.
+
 ## 2026-12-02 - Remove the evidence dialog footer
 
 **Outcome:** removed the bottom Paid on, Unlocked on and retained Ledger details

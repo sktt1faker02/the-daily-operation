@@ -20,6 +20,21 @@ beforeEach(() => {
   vi.mocked(dataClient.executeAsync).mockResolvedValue(success({ id }))
 })
 describe("compliance attachment upload", () => {
+  it("reads the chosen file through the authorized parent/reference boundary for preview", async () => {
+    vi.mocked(dataClient.executeAsync).mockResolvedValue(success({ body: "dGVzdA==", fileName: "receipt.png", mimeType: "image/png" }))
+    const result = await complianceService.file(id, operation)
+    expect(requests()).toEqual([{ command: "complianceDownload", id, itemId: operation }])
+    expect(result.fileName).toBe("receipt.png")
+    expect(result.blob.size).toBe(4)
+    expect(result.blob.type).toBe("image/png")
+  })
+  it("sends replacement bytes with the exact reviewed reference versions through the secured command", async () => {
+    const detail = { id, version: "2" } as import("./types").ComplianceItem
+    const previous = [{ id: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb", version: "4" }, { id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", version: "3" }] as import("./types").Evidence[]
+    await complianceService.replaceEvidence(detail, 749910000, previous, file(), options, operation)
+    expect(requests()).toEqual([expect.objectContaining({ command: "complianceEvidenceReplace", id, version: "2", operationId: operation, revision: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa:3|bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb:4", fileName: "original.docx", fileBody: "dGVzdA==" })])
+    expect(dataClient.createRecordAsync).not.toHaveBeenCalled()
+  })
   it("uses the secured command path with the chosen bytes and existing reference, without native Notes CRUD", async () => {
     await complianceService.upload(id, file(), options, operation)
     expect(requests()).toEqual([expect.objectContaining({ command: "complianceUpload", id, operationId: operation, fileName: "original.docx", fileBody: "dGVzdA==" })])

@@ -4,6 +4,9 @@ import { pathToFileURL } from "node:url"
 const { chromium } = await import(pathToFileURL(process.argv[2]).href)
 const base = "http://127.0.0.1:3107"
 const preview = { refreshVersion: 1, year: 2026, periodStart: "2026-01-01", employeeCount: 3, canApply: true, employees: Array.from({ length: 3 }, (_, index) => ({ employeeId: "10000000-0000-0000-0000-00000000000" + (index + 1), employeeName: `Employee ${index + 1}`, beforeVL: 17.83, beforeSL: 9, earnedVL: 8.33, usedVL: 2, usedSL: 1, convertedVL: 1, VL: 5.33, SL: 4, issue: null })), version: "a".repeat(64) }
+// Mixed eligibility mirrors the failing live response without using real employees.
+preview.employees[2] = {...preview.employees[2], beforeVL:0, beforeSL:0, earnedVL:0, usedVL:0, usedSL:0, convertedVL:0, VL:0, SL:0}
+const businessDay = new Intl.DateTimeFormat("en-CA", {timeZone:"Asia/Manila",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date())
 const browser = await chromium.launch({ channel: "msedge", headless: true })
 try {
   for (const scenario of ["cancel", "success", "preview-error", "uncertain", "empty", "mobile", "employee"]) {
@@ -26,6 +29,7 @@ try {
         if (url.pathname === "/src/features/leave/leave-service.ts") body = `export const buildLeaveFilter=()=>'';export const leaveService={async list(){return {leaves:[],credits:[],conversions:[],employees:[]};},async balances(){return {VL:10,SL:5,movements:2};},async searchEmployees(){return {rows:[]};}};`
         if (url.pathname === "/src/generated/services/A365_LeaveCommandService.ts") body = `
           export const A365_LeaveCommandService={async a365_LeaveCommand(raw){const request=JSON.parse(raw);
+            if(['autoAll','autoRetry','autoStatus'].includes(request.command))return {success:true,data:{Response:JSON.stringify({day:'${businessDay}',status:'completed',processed:3})}};
             if(request.command==='refreshPreview'){window.__previewCalls++;
               ${scenario === "preview-error" ? "throw new Error('LEAVE: Synthetic preview failure.');" : ""}
               return {success:true,data:{Response:JSON.stringify(${JSON.stringify({ ...preview, employeeCount: scenario === "empty" ? 0 : 3, employees: scenario === "empty" ? [] : preview.employees, canApply: scenario !== "empty" })})}};}
@@ -50,6 +54,11 @@ try {
           assert.equal(await page.evaluate(() => window.__resets.length), 0)
         } else {
           await dialog.getByText(scenario === "empty" ? "No active employees to refresh." : "3 active employees", { exact: true }).waitFor()
+          if(scenario !== "empty") {
+            const probationary = dialog.getByRole("row").filter({hasText:"Employee 3"})
+            assert.equal(await probationary.getByText("0.00 / 0.00", {exact:true}).count(), 2)
+            assert.equal(await dialog.getByRole("button", {name:"Refresh balance", exact:true}).isEnabled(), true)
+          }
           if (["cancel", "mobile"].includes(scenario)) {
             if (scenario === "mobile") {
               const box = await dialog.boundingBox()

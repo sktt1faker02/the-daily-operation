@@ -20,7 +20,7 @@ namespace A365.Ledger.Plugins
         public string[] ComplianceFingerprint() {
             var fields = new[] { year, month, sourceYear, sourceMonth, agency, paymentType, dueDate, evidenceCategory, referenceType, url, itemId };
             // Preserve every previously committed compliance receipt fingerprint.
-            return command == "complianceUpload" ? fields.Concat(new[] { fileName, fileType, fileBody }).ToArray() : fields;
+            return command == "complianceUpload" || command == "complianceEvidenceReplace" ? fields.Concat(new[] { fileName, fileType, fileBody }).ToArray() : fields;
         }
     }
     public sealed partial class LedgerCommand
@@ -285,15 +285,41 @@ namespace A365.Ledger.Plugins
                 var update = new Entity(Compliance, parent.Id); update["a365_compliancestatus"] = new OptionSetValue(CompliancePending); update["a365_unlockedby"] = new EntityReference("systemuser", context.InitiatingUserId); update["a365_unlockedon"] = DateTime.UtcNow; caller.Update(update); return new { id = parent.Id.ToString("D") };
             }
             CompliancePendingOnly(parent);
+            if (request.command == "complianceEvidenceReplace") {
+                var category = ComplianceChoice(caller, Evidence, "a365_evidencecategory", request.evidenceCategory);
+                var filter = Where("a365_complianceitem", parent.Id); filter.AddCondition("a365_evidencecategory", ConditionOperator.Equal, category); filter.AddCondition("statecode", ConditionOperator.Equal, 0);
+                var previous = Read(caller, Evidence, filter);
+                var revision = string.Join("|", previous.Select(row => row.Id.ToString("D") + ":" + Version(row)).OrderBy(value => value, StringComparer.Ordinal));
+                if (previous.Count + 2 > CopyWorkLimit) Rules.Fail("This field exceeds the supported replacement work limit. No files were changed.");
+                if (previous.Count == 0 || request.revision != revision) Rules.Fail("The attachments changed. Reopen the item and review them before replacing the file.");
+                foreach (var old in previous) {
+                    var removed = new Entity(Evidence, old.Id); removed["statecode"] = new OptionSetValue(1); removed["statuscode"] = new OptionSetValue(2); caller.Update(removed);
+                }
+                var replacement = new Entity(Evidence, Rules.Id(request.operationId)); replacement["statecode"] = new OptionSetValue(0); replacement["statuscode"] = new OptionSetValue(1); replacement["a365_name"] = request.fileName; replacement["a365_complianceitem"] = parent.ToEntityReference(); replacement["a365_evidencecategory"] = new OptionSetValue(category); replacement["a365_referencetype"] = new OptionSetValue(749910000); ValidateComplianceEvidence(replacement); caller.Create(replacement);
+                // This is an ordinary method call inside the same transaction,
+                // reusing upload validation and immutable Notes creation. A failed
+                // upload rolls back the reference changes as well as the new Note.
+                ComplianceWrite(new Request { command = "complianceUpload", id = replacement.Id.ToString("D"), fileName = request.fileName, fileType = request.fileType, fileBody = request.fileBody }, context, caller, system, categories);
+                return new { id = parent.Id.ToString("D"), evidenceId = replacement.Id.ToString("D") };
+            }
             if (request.command == "complianceEvidenceAdd") {
-                if (request.referenceType != "file" && request.referenceType != "url") Rules.Fail("Select File or URL.");
-                var evidence = new Entity(Evidence, Rules.Id(request.operationId)); evidence["statecode"] = new OptionSetValue(0); evidence["statuscode"] = new OptionSetValue(1); evidence["a365_name"] = request.description; evidence["a365_complianceitem"] = parent.ToEntityReference(); evidence["a365_evidencecategory"] = new OptionSetValue(ComplianceChoice(caller, Evidence, "a365_evidencecategory", request.evidenceCategory)); evidence["a365_referencetype"] = new OptionSetValue(request.referenceType == "file" ? 749910000 : 749910001); evidence["a365_url"] = request.referenceType == "file" ? null : request.url; ValidateComplianceEvidence(evidence); caller.Create(evidence); return new { id = parent.Id.ToString("D"), evidenceId = evidence.Id.ToString("D") };
+                if (request.referenceType != "file") Rules.Fail("Choose an attachment. New URL references are no longer supported.");
+                var category = ComplianceChoice(caller, Evidence, "a365_evidencecategory", request.evidenceCategory);
+                ValidateComplianceEvidenceSlot(caller, parent.Id, category, Guid.Empty);
+                var evidence = new Entity(Evidence, Rules.Id(request.operationId)); evidence["statecode"] = new OptionSetValue(0); evidence["statuscode"] = new OptionSetValue(1); evidence["a365_name"] = request.description; evidence["a365_complianceitem"] = parent.ToEntityReference(); evidence["a365_evidencecategory"] = new OptionSetValue(category); evidence["a365_referencetype"] = new OptionSetValue(request.referenceType == "file" ? 749910000 : 749910001); evidence["a365_url"] = request.referenceType == "file" ? null : request.url; ValidateComplianceEvidence(evidence); caller.Create(evidence); return new { id = parent.Id.ToString("D"), evidenceId = evidence.Id.ToString("D") };
             }
             if (request.command == "complianceEvidenceRemove") {
                 var evidence = Required(caller, Evidence, Rules.Id(request.itemId)); if (evidence.GetAttributeValue<EntityReference>("a365_complianceitem").Id != parent.Id) Rules.Fail("This evidence belongs to a different item.");
                 var update = new Entity(Evidence, evidence.Id); update["statecode"] = new OptionSetValue(1); update["statuscode"] = new OptionSetValue(2); caller.Update(update); return new { id = parent.Id.ToString("D") };
             }
             Rules.Fail("Unknown compliance command."); return null;
+        }
+        internal static void ValidateComplianceEvidenceSlot(IOrganizationService service, Guid parentId, int category, Guid excludeId)
+        {
+            var filter = Where("a365_complianceitem", parentId);
+            filter.AddCondition("a365_evidencecategory", ConditionOperator.Equal, category);
+            filter.AddCondition("statecode", ConditionOperator.Equal, 0);
+            if (Read(service, Evidence, filter).Any(row => row.Id != excludeId)) Rules.Fail("Only one attachment is allowed per field. Remove the existing reference before adding another file.");
         }
         internal static void ValidateComplianceEvidence(Entity row)
         {

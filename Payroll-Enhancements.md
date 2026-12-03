@@ -6,6 +6,98 @@ planning; keep dated implementation history here.
 
 ## Change Log
 
+### 2026-12-03 - Fix Refresh preview for mixed SL eligibility
+
+Read-only Dev reconciliation found that Refresh correctly returns zero SL
+entitlement for probationary employees, while the client assumed five for every
+employee. Updated `posting-service.ts` validation to accept the two approved
+entitlements (0 or 5), retaining VL arithmetic, duplicate-ID, malformed-response,
+negative-balance and confirmation protections. Added service regressions and
+updated `leave-reset-ui-check.mjs` to exercise a mixed roster through the actual
+service/dialog, including the automatic-credit boundary.
+
+The owner's saved 2026 balances independently reconcile to 9 VL (10 earned,
+1 paid day used, no paid conversion) and 1.5 SL (5 minus 3.5 used). Only the paid
+VL portions on November 3 and 10 consume one day in total; saved Unpaid entries
+do not consume credits and are not retrospectively reclassified by new accrual.
+
+Verification: 53 targeted checks, all 683 application tests, seven desktop/mobile
+browser scenarios, source lint, production build and diff checks pass. Build
+retains existing large-chunk warnings. Details and limits: [Refresh eligibility fix](docs/leave-refresh-eligibility-fix.md).
+Local client fix only; no backend/schema/role change, balance refresh execution,
+historical allocation change, email or hosted app publication.
+
+### 2026-12-03 - Present Leave accrual syncing as loading
+
+Replaced the ordinary automatic-credit banner with a responsive loading panel:
+Lucide spinner, polite busy status, "Updating leave balances" and clear accrual
+sync wording. Hide zero-record progress and the immediate retry button. Queued
+work still polls automatically; one minute without progress offers recovery,
+and progress changes restart that timer. Actual failures keep a separate alert.
+Saved history remains readable and unverified balances/actions stay gated.
+
+Changed `automatic-credit-update.tsx`, its tests and the Leave browser script.
+Five focused tests, all 681 application tests, five desktop/mobile browser
+scenarios, source lint, production build and diff checks pass. Build retains
+existing large-chunk warnings. Results are in the
+[UI verification checklist](docs/leave-data-loading-fix.md). This follow-up is
+a local UI change; no backend deployment or credit-rule/data change was made.
+
+### 2026-12-03 - Deploy automatic Leave credit backend and repair worker identity
+
+Owner authorized deployment to The Daily Operation - Dev. Updated the existing
+Leave assembly to `1.0.3.15` and registered two async coordination-worker steps
+plus the synchronous employee regularization step with verified images. Backups
+and hash-checked deployment evidence are retained. No schema or role changes.
+
+Live validation found that system-owned coordination writes produce a system
+initiator for the async worker. The corrected job payload retains its requesting
+admin; the worker restores that effective caller, and the API rechecks both their
+Payroll Admin role and the saved job actor/attempt before work. This adds no
+role grants or authorization bypass. Create PostImages use message property Id;
+Update images use Target.
+
+Changed `LeaveCommand.cs`, `AutomaticCredits.cs`, `PartialPaidLeave.Tests.cs`,
+new `scripts/leave-schema/deploy-automatic-credits.ps1`, and release/evidence docs.
+Signed server compilation and 502 synthetic checks pass, including system-origin
+execution, non-admin effective callers, mismatched admins and worker redelivery.
+The live December 3 job completed for all eight employee records; the signed-in
+owner's own personal credit update and scoped Leave/Credit reads passed.
+Final checks: all 680 application tests, source lint, production build and five
+synthetic desktop/mobile scenarios pass. Build retains existing large-chunk warnings.
+
+The authorized automatic workflow can append current-year credit movements;
+original transactions and historical payroll remain preserved. No reset,
+migration, email, frontend or Government Compliance backend deployment ran.
+Ordinary Employee-role isolation, live concurrency and a real future employment
+transition remain unverified. See [release verification](docs/leave-automatic-credit-release.md)
+and [deployment evidence](docs/leave-automatic-credit-deployment.json).
+
+### 2026-12-03 - Keep saved Leave history accessible when credit updates fail
+
+Investigated both blocked Leave pages using read-only Dev metadata/data queries.
+The live Leave assembly is `1.0.3.13`, modified November 9; the December 1
+automatic-credit backend release remains undeployed and no durable credit job
+exists at its configured identity. The client gated the entire workspace on the
+new update commands, preventing otherwise independent history reads.
+
+Changed `automatic-credit-update.tsx`, new `credit-readiness.ts`, `leave-balances.tsx`,
+`leave-records.tsx` and `pages/leave.tsx` to keep saved history/filters/details
+available while gating balances and Add/Refresh/Delete until verified completion.
+Personal records retain authenticated, employee-scoped server reads. Added page
+regressions and updated automatic-update component/browser checks. Investigation
+and acceptance checks: [Leave data loading fix](docs/leave-data-loading-fix.md).
+
+Verification: 40 focused tests, all 680 tests across 64 files, five desktop/mobile
+Playwright scenarios, source lint (excluding generated artifacts/work directories),
+TypeScript/production build and diff checks pass. Build retains existing large-chunk
+warnings. Details are recorded in the linked checklist.
+
+Limits: local implementation only; no deployment, schema, security, credit-rule,
+stored leave or payroll snapshot changes. This recovery does not deploy automatic
+credits. Backend/plugin-worker release and real-account isolation/completion
+checks remain outstanding; failed updates cannot confirm current balances.
+
 ### 2026-12-01 - Start-of-month VL and automatic leave updates
 
 Phase 3/12, Leave integration: implemented the owner-confirmed plan in PLANS.md.

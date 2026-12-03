@@ -2,6 +2,68 @@
 
 Owner-confirmed requirements, 2026-12-01.
 
+> **Word preview correction, 2026-12-03:** the owner reported the download-only
+> fallback for a .docx attachment. Add a local read-only DOCX content preview with
+> headings, paragraphs, tables and supported embedded raster images. Keep original
+> download and existing PDF/image previews. Recognize DOCX by filename as well as
+> MIME type, including generic/legacy metadata. Convert inside the browser only;
+> block external file access and sanitize generated HTML before displaying it.
+> No scripts, external resources or active document links. Show preparing, error,
+> retry and empty-content states, retaining Download if conversion fails. Explain
+> that this is a content preview and original Word layout may differ. Do not change
+> stored attachments, upload rules, schema, roles or payment behavior.
+
+> **Filename columns / Edit-only attachments, 2026-12-03:** show actual saved
+> filenames as clickable links in the three attachment columns, like the owner's
+> Excel example. Replace generic Open buttons with read-only file previews. Empty
+> fields show a dash; incomplete or failed metadata states must be explicit.
+> PDF, DOCX and supported raster images preview in the app. Other Office, CSV, email and
+> unsupported types offer a download for opening in their usual app; never embed
+> executable HTML/SVG. Retrieve file bodies only after selection, release preview
+> URLs on close and reuse the visible rows' cached detail metadata.
+> Upload, change and reference removal belong in Add/Edit only. Remove the old
+> column evidence dialogs and their upload/retry/remove forms. Reference removal
+> is staged until Save with retry identities, preserving stored bytes and history.
+> Paid items remain read-only; their filename links and View action may show files
+> and details without upload controls. This supersedes earlier column-dialog UX.
+
+> **Attachment replacement and layout, 2026-12-03:** add Change attachment and
+> Keep current controls directly in Add/Edit. Selecting/cancelling replacements
+> writes nothing; Save item applies them. Each field may replace its existing
+> active references with one file, including legacy/copy references. Preserve all
+> prior binaries, source copies and evidence history. A failed replacement must
+> keep the old references active; atomically create the new file and deactivate
+> the reviewed old references under existing admin/Pending/concurrency guards.
+> Preserve stable retry receipts and reject changed evidence. This supersedes
+> earlier instructions to leave Edit and remove references before replacement.
+> Use a wider dialog with details and attachment panels side by side on desktop,
+> stacked on mobile, shorter help text, filenames shown once, and visible header
+> and save/cancel footer while only the body scrolls. No schema/role changes.
+
+> **Attachments in Add/Edit, 2026-12-03:** place the three single-file pickers in
+> the Add/Edit compliance item dialog, below Amount Due. Save item saves details
+> first, then uploads selected files using their filenames as evidence labels.
+> Existing attachments remain visible and are preserved when omitted. Recover
+> incomplete original uploads here; use Change attachment for completed/legacy
+> references as specified in the later replacement update above.
+> Keep the dialog and selections on failure, distinguish a saved item from failed
+> attachments, and retry only unfinished work using stable operation identities.
+> Do not claim item-save/file-upload atomicity. Columns now provide read-only
+> previews; use Edit for management. Preserve Paid protection; no schema change.
+
+> **Single attachment update, 2026-12-03:** each field (Source Document,
+> Confirmation Email Link and Payment Receipt) accepts one optional uploaded file,
+> up to three per compliance item. Remove URL entry and the File/URL selector.
+> Support .eml, Office files, CSV, PDF and images such as JPG/PNG, subject to the
+> environment's existing blocked extensions and size limits. Enforce one active
+> reference per category on new app/command/native writes. An incomplete upload
+> reserves its field and remains retryable. Existing URLs and multiple references
+> remain accessible/removable, including on copied historical items; do not delete
+> or migrate saved evidence. Direct Add rejects occupied fields; use the later
+> Change attachment workflow when replacing a saved file.
+> Paid evidence remains read-only until Unlock. This supersedes multiple-entry
+> and new-URL requirements below; Dataverse Notes storage remains approved.
+
 > **UI/UX update, 2026-12-02:** the owner requested Payroll-style navigation:
 > a year/quarter-filtered list of compliance months, opening a monthly detail
 > screen with totals and obligation rows. Include add, edit, delete, Excel export,
@@ -563,7 +625,7 @@ All items are future implementation checks; none is claimed complete by this pla
 - [ ] GC-02: Admin can select a year/month, add/edit pending rows and view all specified fields. Due Date is a single date, independent of the organizational month; no additional period-covered or deadline formula is introduced.
 - [ ] GC-03: Government Agency has the four agencies; Payment Type displays the owner's actual backend-created choices without a hardcoded list or app choice editor. Empty/missing choice configuration has a useful setup state.
 - [ ] GC-04: Amount entry accepts blank, zero and signed numeric values within the agreed representation without invented positive/full-payment rules. Blank remains distinct from zero; the reviewed Ledger interoperability design is tested.
-- [ ] GC-05: Every evidence category supports multiple files and URLs, including saved email files. Upload/open/reference-removal, permission errors and partial-failure recovery work; binaries use the verified SharePoint repository.
+- [ ] GC-05: Each evidence field accepts one optional uploaded file and no new URLs, with Office/CSV/PDF/email/image support subject to environment restrictions. App and server reject additional active references per category; incomplete uploads remain retryable. Legacy evidence stays accessible and is not migrated/deleted. Verify upload/download/removal and Paid protection; binaries use approved Dataverse Notes storage.
 - [ ] GC-06: Status choices are exactly Pending Payment and Paid. New/copied items are pending; marking Paid requires confirmation, records supported payment metadata and makes the item read-only until authorized Unlock.
 - [ ] GC-07: Mark Paid atomically creates one linked Debit entry using the entered amount and actual payment date, with BIR mapped to Taxes and other agencies to Government Contributions. Pending/cancelled/failed actions create none; no real payment or government filing is executed.
 - [ ] GC-08: Posting failure rolls back both status/metadata and Ledger writes. Concurrent requests, double-submit and timeout-after-commit retry cannot duplicate expenses or replay over subsequent manual edits.

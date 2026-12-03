@@ -22,6 +22,7 @@ namespace A365.Leave.Plugins
             public int page { get; set; }
             public int processed { get; set; }
             public string cookie { get; set; }
+            public string requestedBy { get; set; }
         }
 
         private object AutomaticPersonal(Request request, IPluginExecutionContext context, IOrganizationService system)
@@ -30,7 +31,7 @@ namespace A365.Leave.Plugins
             return SyncCredits(employee.Id, system, system);
         }
 
-        private object AutomaticAll(Request request, IOrganizationService system)
+        private object AutomaticAll(Request request, IOrganizationService system, Guid actor)
         {
             var today = DateTime.UtcNow.AddHours(8).Date;
             if (request.command == "autoAll" || request.command == "autoRetry")
@@ -41,12 +42,13 @@ namespace A365.Leave.Plugins
                 var progress = existing == null ? null : CreditState(existing);
                 if (progress == null || progress.day != Rules.Iso(today) || progress.status == "completed")
                 {
-                    progress = new CreditProgress { day = Rules.Iso(today), status = "queued", page = 1 };
+                    progress = new CreditProgress { day = Rules.Iso(today), status = "queued", page = 1, requestedBy = actor.ToString("D") };
                     SaveCreditJob(system, existing, progress, true);
                 }
                 else if (request.command == "autoRetry" && progress.status != "completed")
                 {
                     progress.status = "queued";
+                    progress.requestedBy = actor.ToString("D");
                     SaveCreditJob(system, existing, progress, true);
                 }
                 return progress;
@@ -60,6 +62,8 @@ namespace A365.Leave.Plugins
             if (request.command == "autoStatus") return CreditState(work);
             var state = CreditState(work);
             if (work.GetAttributeValue<string>("a365_token") != request.version || state.status != "queued") return state;
+            Guid requestedBy;
+            if (!Guid.TryParse(state.requestedBy, out requestedBy) || requestedBy != actor) Rules.Fail("The automatic credit requesting administrator could not be verified. Retry the update.");
             if (request.command == "autoFail")
             {
                 state.status = "failed";
@@ -125,7 +129,13 @@ namespace A365.Leave.Plugins
             var image = context.PostEntityImages["CreditJob"];
             if (LeaveCommand.CreditState(image).status != "queued") return;
             var factory = (IOrganizationServiceFactory)services.GetService(typeof(IOrganizationServiceFactory));
-            var caller = factory.CreateOrganizationService(context.InitiatingUserId);
+            // The coordination row is written by the system service. Restore
+            // the saved admin as effective caller; the API rechecks their role
+            // and binds that identity to the current job under its lock.
+            Guid requestedBy;
+            if (!Guid.TryParse(LeaveCommand.CreditState(image).requestedBy, out requestedBy) || requestedBy == Guid.Empty)
+                Rules.Fail("The automatic credit requesting administrator is missing. Retry the update.");
+            var caller = factory.CreateOrganizationService(requestedBy);
             var json = new JavaScriptSerializer();
             var attempt = image.GetAttributeValue<string>("a365_token");
             try

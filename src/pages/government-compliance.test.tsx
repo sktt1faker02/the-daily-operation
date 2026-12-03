@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { MemoryRouter, Route, Routes } from "react-router-dom"
 import GovernmentCompliancePage from "./government-compliance"
@@ -9,7 +9,7 @@ import { ComplianceOnly } from "@/features/government-compliance/compliance-acce
 import { complianceService } from "@/features/government-compliance/compliance-service"
 import { LedgerError } from "@/features/accounting/ledger/ledger-service"
 import type { ComplianceItem, ComplianceOptions } from "@/features/government-compliance/types"
-vi.mock("@/features/government-compliance/compliance-service", () => ({ complianceService: { options: vi.fn(), months: vi.fn(), previewMonthDelete: vi.fn(), removeMonth: vi.fn(), list: vi.fn(), listForExport: vi.fn(), remove: vi.fn(), save: vi.fn(), pay: vi.fn(), unlock: vi.fn(), detail: vi.fn(), preview: vi.fn(), copy: vi.fn(), addEvidence: vi.fn(), removeEvidence: vi.fn(), upload: vi.fn(), download: vi.fn() } }))
+vi.mock("@/features/government-compliance/compliance-service", () => ({ complianceService: { options: vi.fn(), months: vi.fn(), previewMonthDelete: vi.fn(), removeMonth: vi.fn(), list: vi.fn(), listForExport: vi.fn(), remove: vi.fn(), save: vi.fn(), pay: vi.fn(), unlock: vi.fn(), detail: vi.fn(), preview: vi.fn(), copy: vi.fn(), addEvidence: vi.fn(), removeEvidence: vi.fn(), upload: vi.fn(), download: vi.fn(), file: vi.fn() } }))
 const access = vi.hoisted(() => ({ roleSettled: true, roleError: false, roleNames: ["A365 - Payroll Admin"] }))
 vi.mock("@/features/payroll/hooks/use-access-profile", () => ({ useAccessProfile: () => access }))
 const options: ComplianceOptions = { agencies: [{ value: 749910000, label: "BIR" }], paymentTypes: [{ value: 123, label: "Owner's payment type" }], maxEncodedFileBytes: 5242880, blockedExtensions: "exe" }
@@ -33,25 +33,38 @@ beforeEach(() => {
   vi.mocked(complianceService.removeMonth).mockResolvedValue({ id: "operation", count: 1, itemIds: [item.id] })
 })
 describe("Government Compliance page", () => {
-  it.each([
-    { label: "Source Document", category: 749910000 },
-    { label: "Confirmation Email Link", category: 749910001 },
-    { label: "Payment Receipt", category: 749910002 },
-  ])("uses the clicked $label column to filter and save evidence without a category selector", async ({ label, category }) => {
-    const evidence = [749910000, 749910001, 749910002].map(value => ({ id: `evidence-${value}`, version: "1", name: `Existing ${value}`, category: value, referenceType: "url" as const, url: "https://example.com/evidence", fileReady: false, fileName: null, copiedFile: false }))
-    vi.mocked(complianceService.detail).mockResolvedValue({ item, evidence })
-    vi.mocked(complianceService.addEvidence).mockResolvedValue({ id: item.id, evidenceId: "new-evidence" })
-    const user = userEvent.setup(); mount()
-    await user.click(await screen.findByRole("button", { name: `${label} for ${item.name}` }))
-    const dialog = screen.getByRole("dialog")
-    expect(within(dialog).getByRole("heading", { name: label })).toBeVisible()
-    expect(within(dialog).queryByLabelText("Evidence category")).not.toBeInTheDocument()
-    expect(await within(dialog).findByText(`Existing ${category}`, { exact: true })).toBeVisible()
-    for (const row of evidence.filter(row => row.category !== category)) expect(within(dialog).queryByText(row.name, { exact: true })).not.toBeInTheDocument()
-    await user.type(within(dialog).getByLabelText("Evidence label"), "New link")
-    await user.type(within(dialog).getByLabelText("Evidence URL"), "https://example.com/new")
-    await user.click(within(dialog).getByRole("button", { name: "Add evidence" }))
-    await waitFor(() => expect(complianceService.addEvidence).toHaveBeenCalledWith(item, category, "New link", "url", "https://example.com/new", expect.any(String)))
+  it.each(["pending", "paid"] as const)("shows attachment filenames for %s items with one metadata query per row", async status => {
+    const current = { ...item, status }
+    vi.mocked(complianceService.list).mockResolvedValue({ rows: [current], next: null })
+    const evidence = [749910000,749910001,749910002].map((category,index)=>({id:`file-${index}`,version:"1",name:`Saved ${index}`,category,referenceType:"file" as const,url:null,fileReady:true,fileName:["source.pdf","confirmation.eml","receipt.png"][index],copiedFile:false}))
+    vi.mocked(complianceService.detail).mockResolvedValue({ item: current, evidence })
+    mount()
+    for(const name of ["source.pdf","confirmation.eml","receipt.png"]) expect(await screen.findByRole("button",{name:new RegExp(`^View ${name}`)}, { timeout: 5000 })).toHaveTextContent(name)
+    expect(complianceService.detail).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole("button",{name:"Open"})).not.toBeInTheDocument()
+    expect(screen.queryByLabelText("Attachment")).not.toBeInTheDocument()
+    expect(complianceService.file).not.toHaveBeenCalled()
+  })
+  it("shows empty and incomplete fields without column upload controls", async () => {
+    vi.mocked(complianceService.detail).mockResolvedValue({item,evidence:[{id:"unfinished",version:"1",name:"Original file",category:749910000,referenceType:"file",url:null,fileReady:false,fileName:null,copiedFile:false}]})
+    mount()
+    expect(await screen.findByText(/Original file.*upload incomplete/)).toBeVisible()
+    expect(screen.getByLabelText("No Payment Receipt attachment")).toBeVisible()
+    expect(screen.queryByRole("button",{name:/Add evidence|Retry upload/})).not.toBeInTheDocument()
+  })
+  it("distinguishes metadata errors from empty attachments and offers retry", async () => {
+    vi.mocked(complianceService.detail).mockRejectedValueOnce(new Error("Metadata failed")).mockResolvedValue({item,evidence:[]})
+    const user=userEvent.setup();mount()
+    expect((await screen.findAllByText("Attachments unavailable"))).toHaveLength(3)
+    expect(screen.queryByLabelText("No Source Document attachment")).not.toBeInTheDocument()
+    await user.click(screen.getByRole("button",{name:/Retry attachments for/}))
+    expect(await screen.findByLabelText("No Source Document attachment")).toBeVisible()
+  })
+  it("opens existing URL evidence by its label without allowing URL entry", async () => {
+    vi.mocked(complianceService.detail).mockResolvedValue({item,evidence:[{id:"old-url",version:"1",name:"Legacy confirmation",category:749910001,referenceType:"url",url:"https://example.com/email",fileReady:false,fileName:null,copiedFile:false}]})
+    mount()
+    expect(await screen.findByRole("link",{name:/Legacy confirmation/})).toHaveAttribute("href","https://example.com/email")
+    expect(screen.queryByLabelText("Evidence URL")).not.toBeInTheDocument()
   })
   it.each([{ roleNames: ["A365 - Payroll Employee"] }, { roleNames: ["System Administrator"] }, { roleNames: [] }])("denies unauthorized role $roleNames before requesting data", ({ roleNames }) => {
     access.roleNames = roleNames; mount(); expect(screen.getByText("Employee portal")).toBeVisible(); expect(complianceService.list).not.toHaveBeenCalled()
@@ -83,36 +96,6 @@ describe("Government Compliance page", () => {
   })
   it("blocks a blank payment without treating it as zero", async () => {
     vi.mocked(complianceService.list).mockResolvedValue({ rows: [{ ...item, amount: null }], next: null }); const user = userEvent.setup(); mount(); await user.click(await screen.findByRole("button", { name: /^Mark as Paid / })); expect(screen.getByRole("button", { name: "Confirm Mark as Paid" })).toBeDisabled(); expect(screen.getByText(/Blank — enter/)).toBeVisible(); expect(complianceService.pay).not.toHaveBeenCalled()
-  })
-  it("keeps Paid evidence read-only and explains retained Ledger amount on Unlock", async () => {
-    const paid = { ...item, status: "paid" as const, ledgerId: "ledger", ledgerAmount: "7600.00" }; vi.mocked(complianceService.list).mockResolvedValue({ rows: [paid], next: null }); vi.mocked(complianceService.detail).mockResolvedValue({ item: paid, evidence: [] }); const user = userEvent.setup(); mount(); await user.click(await screen.findByRole("button", { name: /^View / })); expect(await screen.findByText("Paid — evidence is read-only until Unlock.")).toBeVisible(); expect(screen.queryByRole("button", { name: "Add evidence" })).not.toBeInTheDocument(); await user.click(screen.getByRole("button", { name: "Close" })); await user.click(screen.getByRole("button", { name: /^Unlock / })); expect(screen.getByText(/remains while you edit/)).toBeVisible(); expect(complianceService.unlock).not.toHaveBeenCalled()
-  })
-  it("keeps the chosen file and reuses the saved reference after a failed upload", async () => {
-    vi.mocked(complianceService.addEvidence).mockResolvedValue({ id: item.id, evidenceId: "existing-evidence" })
-    vi.mocked(complianceService.upload).mockRejectedValueOnce(new Error("Upload rejected: Select the original evidence reference. The evidence reference is saved; keep this file selected and retry.")).mockResolvedValue(undefined)
-    const user = userEvent.setup(); mount()
-    await user.click(await screen.findByRole("button", { name: /^Source Document for/ }))
-    await user.selectOptions(await screen.findByLabelText("Evidence type"), "file")
-    expect(screen.getByLabelText("Evidence type")).toHaveValue("file")
-    await user.type(screen.getByLabelText("Evidence label"), "test")
-    expect(screen.getByLabelText("Evidence label")).toHaveValue("test")
-    const selectedFile = new File(["test"], "original.docx", { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" })
-    const attachment = screen.getByLabelText("Attachment") as HTMLInputElement
-    await user.upload(attachment, selectedFile)
-    expect(attachment.files?.[0]).toBe(selectedFile)
-    // jsdom's native required-file validation does not see userEvent's FileList.
-    // Playwright verifies native submission; submit here to exercise recovery.
-    if (!attachment.form) throw new Error("Expected the evidence upload form")
-    fireEvent.submit(attachment.form)
-    await waitFor(() => expect(complianceService.upload).toHaveBeenCalledTimes(1))
-    expect(await within(screen.getByRole("dialog")).findByRole("alert")).toHaveTextContent("Upload rejected")
-    expect(attachment.files?.[0]).toBe(selectedFile)
-    expect(screen.getByLabelText("Evidence label")).toHaveValue("test")
-    const operation = vi.mocked(complianceService.addEvidence).mock.calls[0][5]
-    await user.click(screen.getByRole("button", { name: "Check and retry evidence" }))
-    await waitFor(() => expect(complianceService.upload).toHaveBeenCalledTimes(2))
-    expect(complianceService.addEvidence).toHaveBeenLastCalledWith(item, expect.any(Number), "test", "file", "", operation)
-    expect(complianceService.upload).toHaveBeenLastCalledWith("existing-evidence", selectedFile, options, expect.any(String))
   })
   it("confirms deletion, retains the item on failure and retries the same operation", async () => {
     vi.mocked(complianceService.remove).mockRejectedValueOnce(new Error("Refresh before deleting.")).mockResolvedValue({ id: item.id })

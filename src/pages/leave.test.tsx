@@ -75,6 +75,18 @@ beforeEach(() => {
 })
 
 describe("Leave access boundary", () => {
+  it("loads existing records when automatic credits fail without enabling credit changes", async () => {
+    vi.mocked(automaticCreditService.all).mockRejectedValue(new Error("Unknown Leave command"))
+    vi.mocked(leaveService.list).mockResolvedValue({ ...emptyPage, leaves: [record], employees: [employee] })
+    renderPage()
+    expect(await screen.findByRole("alert")).toHaveTextContent("Saved leave records are available")
+    expect(await screen.findByRole("button", { name: "View Test leave" })).toBeEnabled()
+    expect(screen.getByRole("button", { name: "Delete Test leave" })).toBeDisabled()
+    expect(screen.getByRole("button", { name: "Add Leave" })).toBeDisabled()
+    expect(screen.getByRole("button", { name: "Refresh balance" })).toBeDisabled()
+    expect(leaveService.balances).not.toHaveBeenCalled()
+    expect(postingService.submit).not.toHaveBeenCalled()
+  })
   it.each([
     { isAdmin: false, roleSettled: true, roleError: false, message: "Leave access denied" },
     { isAdmin: true, roleSettled: true, roleError: true, message: "Unable to verify Leave access" },

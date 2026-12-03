@@ -5,8 +5,15 @@ import { formatDays } from "./rules"
 import { useLeaveBalances } from "./use-leave"
 import { SyncEmployeeLeave } from "./sync-employee-leave"
 import type { LeaveEmployee } from "./types"
+import { useCreditReadiness } from "./credit-readiness"
 
 export function LeaveBalances({ employeeId, year, personal = false, employee }: { employeeId: string; year: number; personal?: boolean; employee?: LeaveEmployee }) {
+  const ready = useCreditReadiness()
+  if (!ready) return <p role="note" className="rounded-md border p-4 text-sm text-muted-foreground">Balances are unavailable until the leave update completes. Saved leave records can still be viewed.</p>
+  return <VerifiedLeaveBalances employeeId={employeeId} year={year} personal={personal} employee={employee} />
+}
+
+function VerifiedLeaveBalances({ employeeId, year, personal, employee }: { employeeId: string; year: number; personal: boolean; employee?: LeaveEmployee }) {
   const query = useLeaveBalances(employeeId, year, personal)
   if (!employeeId) return <p className="rounded-md border border-dashed p-5 text-sm text-muted-foreground">Select an employee to view their VL and SL balances for {year}.</p>
   if (query.isPending || query.isFetching) return <div role="status" aria-label="Loading balances" aria-busy="true"><p className="mb-2 text-sm">Loading complete credit history…</p><Skeleton className="h-28 w-full" /></div>

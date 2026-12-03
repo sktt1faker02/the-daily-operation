@@ -79,6 +79,10 @@ namespace A365.Ledger.Plugins
                 var parentItem = LedgerCommand.Required(system, LedgerCommand.Compliance, parent.Id);
                 LedgerCommand.ComplianceActiveOnly(parentItem); LedgerCommand.CompliancePendingOnly(parentItem);
                 LedgerCommand.ValidateComplianceEvidence(merged);
+                if (original == null || target.Contains("a365_evidencecategory") || target.Contains("a365_referencetype") || target.Contains("a365_url") || (target.Contains("statecode") && target.GetAttributeValue<OptionSetValue>("statecode").Value == 0)) {
+                    if (merged.GetAttributeValue<OptionSetValue>("a365_referencetype").Value != 749910000) Rules.Fail("Choose an attachment. New URL references are no longer supported.");
+                    LedgerCommand.ValidateComplianceEvidenceSlot(system, parent.Id, merged.GetAttributeValue<OptionSetValue>("a365_evidencecategory").Value, id);
+                }
                 if (original != null && (original.GetAttributeValue<OptionSetValue>("a365_referencetype").Value == 749910000 || original.Contains("a365_fileevidence"))) {
                     if (target.Attributes.Keys.Any(field => field != "statecode" && field != "statuscode" && field != LedgerCommand.Evidence + "id")) Rules.Fail("Saved file references are immutable. Remove the reference and add another file.");
                 }

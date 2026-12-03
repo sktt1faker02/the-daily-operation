@@ -6,7 +6,7 @@ using System.Web.Script.Serialization;
 using Microsoft.Xrm.Sdk;
 using Microsoft.Xrm.Sdk.Query;
 
-[assembly: System.Reflection.AssemblyVersion("1.0.3.14")]
+[assembly: System.Reflection.AssemblyVersion("1.0.3.15")]
 
 namespace A365.Leave.Plugins
 {
@@ -159,14 +159,18 @@ namespace A365.Leave.Plugins
                 context.OutputParameters["Response"] = new JavaScriptSerializer { MaxJsonLength = 2000000 }.Serialize(PersonalLeaveReads.Execute(request, context.InitiatingUserId, system));
                 return;
             }
-            RequireAdmin(system, context.InitiatingUserId);
+            // Async jobs originate from server-owned coordination writes. For
+            // internal work, authorize the effective caller restored by the
+            // worker, then bind it to the saved requesting admin in AutomaticAll.
+            var creditActor = request.command == "autoStep" || request.command == "autoFail" ? context.UserId : context.InitiatingUserId;
+            RequireAdmin(system, creditActor);
             if (request.command == "conversionYears" || request.command == "conversionRows" || request.command == "conversionCreate" || request.command == "conversionSave" || request.command == "conversionMarkPaid")
             {
                 context.OutputParameters["Response"] = Json.Serialize(ConversionCommands.Execute(request, context, caller, system));
                 return;
             }
             object response;
-            if (request.command == "autoAll" || request.command == "autoRetry" || request.command == "autoStatus" || request.command == "autoStep" || request.command == "autoFail") response = AutomaticAll(request, system);
+            if (request.command == "autoAll" || request.command == "autoRetry" || request.command == "autoStatus" || request.command == "autoStep" || request.command == "autoFail") response = AutomaticAll(request, system, creditActor);
             else if (request.command == "diagnostics") response = new { policyVersion = "2026-10-22.1", isInTransaction = context.IsInTransaction, serverValidation = true };
             else if (request.command == "prepareEmail" || request.command == "completeEmail") response = Email(request, system, caller);
             else if (request.command == "deletePreview" || request.command == "delete") response = DeleteLeave(request, context, system, caller);

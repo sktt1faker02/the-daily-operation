@@ -11,8 +11,10 @@ import type { LeaveFilters, LeaveRecord, SourceReference } from "./types"
 import { useLeavePage } from "./use-leave"
 import { leaveAllocationDisplay } from "./allocation"
 import { DeleteLeaveDialog } from "./delete-leave-dialog"
+import { useCreditReadiness } from "./credit-readiness"
 
 export function LeaveRecords({ filters, onOpen, personal = false }: { filters: LeaveFilters; onOpen: (source: SourceReference) => void; personal?: boolean }) {
+  const creditsReady = useCreditReadiness()
   const query = useLeavePage(filters, personal)
   const [index, setIndex] = useState(0)
   const [deleting, setDeleting] = useState<LeaveRecord | null>(null)
@@ -40,7 +42,7 @@ export function LeaveRecords({ filters, onOpen, personal = false }: { filters: L
           <TableCell>{choiceLabel(leaveTypeLabels, row.a365_leavetype)}</TableCell><TableCell>{choiceLabel(benefitLabels, row.a365_benefit)}</TableCell>
           <TableCell className="whitespace-nowrap">{formatLeaveDate(row.a365_startdate)} – {formatLeaveDate(row.a365_enddate)}</TableCell><TableCell className="tabular-nums">{formatDays(row.a365_days)}{row.a365_benefit === 749910002 && <span className="block whitespace-nowrap text-xs text-muted-foreground">{leaveAllocationDisplay(row).paid} paid / {leaveAllocationDisplay(row).unpaid} unpaid</span>}</TableCell>
           {personal && <TableCell><Badge variant="outline">{choiceLabel(leaveStatusLabels, row.a365_leavestatus)}</Badge></TableCell>}
-          <TableCell><div className="flex items-center gap-1"><Button variant="ghost" size="icon" aria-label={`View ${row.a365_name}`} title="View leave" onClick={() => onOpen({ kind: "leave", id: row.a365_leaveid })}><Eye className="size-4" aria-hidden="true" /></Button>{!personal && <Button variant="ghost" size="icon" className="text-destructive hover:text-destructive" aria-label={`Delete ${row.a365_name}`} title="Delete leave" onClick={() => setDeleting(row)}><Trash2 className="size-4" aria-hidden="true" /></Button>}</div></TableCell>
+          <TableCell><div className="flex items-center gap-1"><Button variant="ghost" size="icon" aria-label={`View ${row.a365_name}`} title="View leave" onClick={() => onOpen({ kind: "leave", id: row.a365_leaveid })}><Eye className="size-4" aria-hidden="true" /></Button>{!personal && <Button variant="ghost" size="icon" className="text-destructive hover:text-destructive" aria-label={`Delete ${row.a365_name}`} title="Delete leave" disabled={!creditsReady} onClick={() => setDeleting(row)}><Trash2 className="size-4" aria-hidden="true" /></Button>}</div></TableCell>
         </TableRow>)}
         {page.conversions.map(row => <TableRow key={row.a365_leavecashconversionid}>
           <TableCell className="font-medium">{row.a365_name}</TableCell><TableCell>{employeeName(row._a365_employee_value)}</TableCell><TableCell>{row.a365_year}</TableCell>
@@ -61,6 +63,6 @@ export function LeaveRecords({ filters, onOpen, personal = false }: { filters: L
       <Button variant="outline" size="sm" disabled={query.isFetching || index === 0} onClick={() => setIndex(index - 1)}>Previous page</Button>
       <Button variant="outline" size="sm" disabled={query.isFetching || (!query.hasNextPage && index >= query.data!.pages.length - 1)} onClick={() => void next()}>Next page</Button>
     </div></div>
-    {deleting && !personal && <DeleteLeaveDialog record={deleting} employeeName={employeeName(deleting._a365_employee_value)} onClose={() => setDeleting(null)} onDeleted={() => { setDeleting(null); setIndex(0) }} />}
+    {creditsReady && deleting && !personal && <DeleteLeaveDialog record={deleting} employeeName={employeeName(deleting._a365_employee_value)} onClose={() => setDeleting(null)} onDeleted={() => { setDeleting(null); setIndex(0) }} />}
   </section>
 }

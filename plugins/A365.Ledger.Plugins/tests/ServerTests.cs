@@ -347,6 +347,8 @@ static class Tests
         ComplianceMonthAndDeleteTests();
         ComplianceWholeMonthDeleteTests();
         ComplianceUploadTests();
+        ComplianceSingleAttachmentTests();
+        ComplianceReplacementTests();
         var service = Fixture(); var save = ComplianceSave(null); service.Run(save); var id = Rules.Id(save.operationId);
         Check(service.Get(LedgerCommand.Compliance, id)["a365_amountdue"] == null && service.Ledger.Count == 0, "Blank pending amount stays null and creates no ledger");
         Reject(() => service.Run(ComplianceAction(service, id, "compliancePay")), "Blank amount cannot be Paid");
@@ -395,6 +397,72 @@ static class Tests
         Reject(() => service.Guard(new ProtectComplianceWrites(), "Delete", note.ToEntityReference(), false), "Shared evidence binary cannot be deleted through native Notes Delete");
         service.Admin = false; Reject(() => service.Run(new Request { command = "complianceList", year = "2026", month = "2" }), "Employee cannot query compliance command");
         Reject(() => service.Guard(new ProtectComplianceWrites(), "Create", reference, false), "Employee cannot create native evidence");
+    }
+    static Boundary ReplacementFixture(out Guid parent, out Guid root, out Guid previous)
+    {
+        var service = Fixture(); var source = ComplianceSave("0"); service.Run(source); var target = ComplianceSave("0"); service.Run(target); parent = Rules.Id(target.operationId); root = Guid.NewGuid(); previous = Guid.NewGuid();
+        var original = new Entity(LedgerCommand.Evidence, root); original["a365_complianceitem"] = new EntityReference(LedgerCommand.Compliance, Rules.Id(source.operationId)); original["a365_name"] = "Original file"; original["a365_evidencecategory"] = new OptionSetValue(749910000); original["a365_referencetype"] = new OptionSetValue(749910000); original["statecode"] = new OptionSetValue(0); service.Put(original);
+        var note = new Entity("annotation", root); note["objectid"] = original.ToEntityReference(); note["filename"] = "original.pdf"; note["mimetype"] = "application/pdf"; note["documentbody"] = "YQ=="; note["isdocument"] = true; service.Put(note);
+        var copied = Boundary.Copy(original); copied.Id = previous; copied["a365_complianceitem"] = new EntityReference(LedgerCommand.Compliance, parent); copied["a365_fileevidence"] = original.ToEntityReference(); service.Put(copied);
+        return service;
+    }
+    static Request ReplacementRequest(Boundary service, Guid parent, Guid previous)
+    {
+        var request = ComplianceAction(service, parent, "complianceEvidenceReplace"); request.evidenceCategory = "749910000"; request.revision = previous.ToString("D") + ":" + service.Get(LedgerCommand.Evidence, previous).RowVersion; request.fileName = "replacement.xlsx"; request.fileType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"; request.fileBody = "Yg=="; return request;
+    }
+    static void ComplianceReplacementTests()
+    {
+        Guid parent, root, previous; var service = ReplacementFixture(out parent, out root, out previous); var replace = ReplacementRequest(service, parent, previous);
+        replace.fileName = "blocked.exe"; Reject(() => service.Run(replace), "Replacement enforces blocked extensions"); replace.fileName = "replacement.xlsx";
+        replace.fileBody = "invalid!"; Reject(() => service.Run(replace), "Replacement rejects invalid bytes without removing the original"); replace.fileBody = "Yg==";
+        service.MaxUploadFileSize = 2; Reject(() => service.Run(replace), "Replacement enforces encoded upload limits"); service.MaxUploadFileSize = 5242880;
+        var version = replace.version; replace.version = "stale"; Reject(() => service.Run(replace), "Replacement rejects a stale parent version"); replace.version = version;
+        var revision = replace.revision; replace.revision = "changed"; Reject(() => service.Run(replace), "Replacement rejects changed evidence"); replace.revision = revision;
+        Check(service.Get(LedgerCommand.Evidence, previous).GetAttributeValue<OptionSetValue>("statecode").Value == 0 && service.Get("annotation", root).GetAttributeValue<string>("documentbody") == "YQ==", "Failed replacements preserve the active original and its bytes");
+        service.FailAllWrites = true; service.Writes = 0; service.Run(replace); var writes = service.Writes; service.FailAllWrites = false;
+        var replacementId = Rules.Id(replace.operationId);
+        Check(service.Get(LedgerCommand.Evidence, previous).GetAttributeValue<OptionSetValue>("statecode").Value == 1 && service.Get("annotation", replacementId).GetAttributeValue<string>("documentbody") == "Yg==", "Replacement atomically saves a new file and deactivates the old reference");
+        Check(service.Get(LedgerCommand.Evidence, root).GetAttributeValue<OptionSetValue>("statecode").Value == 0 && service.Get("annotation", root).GetAttributeValue<string>("documentbody") == "YQ==", "Replacing copied evidence never changes its source reference or binary");
+        service.Run(replace); Check(service.Rows.Values.Count(row => row.LogicalName == "annotation") == 2, "Replacement receipt replay creates no duplicate files");
+        replace.fileBody = "Yw=="; Reject(() => service.Run(replace), "Replacement receipt cannot be replayed with changed bytes"); replace.fileBody = "Yg==";
+        var next = ReplacementRequest(service, parent, replacementId); next.fileBody = "Yw=="; service.Run(next); service.Run(replace);
+        Check(service.Get(LedgerCommand.Evidence, Rules.Id(next.operationId)).GetAttributeValue<OptionSetValue>("statecode").Value == 0 && service.Get(LedgerCommand.Evidence, replacementId).GetAttributeValue<OptionSetValue>("statecode").Value == 1, "Replaying an older replacement never restores it over a later file");
+        for (var failure = 1; failure <= writes; failure++) {
+            Guid failedParent, failedRoot, failedPrevious; var failed = ReplacementFixture(out failedParent, out failedRoot, out failedPrevious); var request = ReplacementRequest(failed, failedParent, failedPrevious); failed.FailAllWrites = true; failed.Writes = 0; failed.FailWrite = failure;
+            Reject(() => failed.Run(request), "Replacement rollback at write " + failure);
+            Check(failed.Get(LedgerCommand.Evidence, failedPrevious).GetAttributeValue<OptionSetValue>("statecode").Value == 0 && !failed.Rows.ContainsKey(Boundary.Key(LedgerCommand.Evidence, Rules.Id(request.operationId))) && failed.Get("annotation", failedRoot).GetAttributeValue<string>("documentbody") == "YQ==", "Replacement failure rolls back new evidence and retains the prior attachment");
+        }
+        service.Run(ComplianceAction(service, parent, "compliancePay")); Reject(() => service.Run(ReplacementRequest(service, parent, Rules.Id(next.operationId))), "Paid items cannot replace evidence");
+        service.Admin = false; Reject(() => service.Run(replace), "Employees cannot invoke or replay replacement commands");
+        Guid legacyParent, legacyRoot, legacyPrevious; var legacy = ReplacementFixture(out legacyParent, out legacyRoot, out legacyPrevious); var legacyRequest = ReplacementRequest(legacy, legacyParent, legacyPrevious);
+        var link = new Entity(LedgerCommand.Evidence, Guid.NewGuid()); link["a365_complianceitem"] = new EntityReference(LedgerCommand.Compliance, legacyParent); link["a365_name"] = "Legacy link"; link["a365_evidencecategory"] = new OptionSetValue(749910000); link["a365_referencetype"] = new OptionSetValue(749910001); link["a365_url"] = "https://example.com/evidence"; link["statecode"] = new OptionSetValue(0); legacy.Put(link);
+        Reject(() => legacy.Run(legacyRequest), "A newly added reference invalidates the reviewed replacement snapshot");
+        var other = Boundary.Copy(link); other.Id = Guid.NewGuid(); other["a365_evidencecategory"] = new OptionSetValue(749910002); legacy.Put(other);
+        legacyRequest.revision = string.Join("|", new[] { legacyRequest.revision, link.Id.ToString("D") + ":" + legacy.Get(LedgerCommand.Evidence, link.Id).RowVersion }.OrderBy(value => value, StringComparer.Ordinal)); legacy.Run(legacyRequest);
+        Check(legacy.Get(LedgerCommand.Evidence, link.Id).GetAttributeValue<OptionSetValue>("statecode").Value == 1 && legacy.Get(LedgerCommand.Evidence, legacyPrevious).GetAttributeValue<OptionSetValue>("statecode").Value == 1, "Reviewed legacy file and URL references are retired together without deleting them");
+        Check(legacy.Get(LedgerCommand.Evidence, other.Id).GetAttributeValue<OptionSetValue>("statecode").Value == 0 && legacy.Get("annotation", legacyRoot).GetAttributeValue<string>("documentbody") == "YQ==", "Replacing one field preserves other categories and the original shared file");
+    }
+    static void ComplianceSingleAttachmentTests()
+    {
+        var service = Fixture(); var save = ComplianceSave("0"); service.Run(save); var parentId = Rules.Id(save.operationId);
+        var url = ComplianceAction(service, parentId, "complianceEvidenceAdd"); url.description = "Email URL"; url.evidenceCategory = "749910001"; url.referenceType = "url"; url.url = "https://example.com/email";
+        Reject(() => service.Run(url), "New URL evidence is rejected by the command");
+        Guid firstId = Guid.Empty;
+        foreach (var category in new[] { "749910000", "749910001", "749910002" }) {
+            var add = ComplianceAction(service, parentId, "complianceEvidenceAdd"); add.description = "Attachment"; add.evidenceCategory = category; add.referenceType = "file";
+            service.Run(add); service.Run(add);
+            if (firstId == Guid.Empty) firstId = Rules.Id(add.operationId);
+            var duplicate = ComplianceAction(service, parentId, "complianceEvidenceAdd"); duplicate.description = "Another attachment"; duplicate.evidenceCategory = category; duplicate.referenceType = "file";
+            Reject(() => service.Run(duplicate), "A second reference is blocked even before the first upload completes");
+        }
+        Check(service.Rows.Values.Count(row => row.LogicalName == LedgerCommand.Evidence) == 3, "Three fields accept one reference each and retries do not duplicate them");
+        var native = new Entity(LedgerCommand.Evidence, Guid.NewGuid()); native["a365_complianceitem"] = new EntityReference(LedgerCommand.Compliance, parentId); native["a365_name"] = "Native attachment"; native["a365_evidencecategory"] = new OptionSetValue(749910000); native["a365_referencetype"] = new OptionSetValue(749910000);
+        Reject(() => service.Guard(new ProtectComplianceWrites(), "Create", native, false), "Native writes cannot bypass the single attachment limit");
+        native["a365_referencetype"] = new OptionSetValue(749910001); native["a365_url"] = "https://example.com/email";
+        Reject(() => service.Guard(new ProtectComplianceWrites(), "Create", native, false), "Native writes cannot create URL evidence");
+        var remove = ComplianceAction(service, parentId, "complianceEvidenceRemove"); remove.itemId = firstId.ToString("D"); service.Run(remove);
+        var replacement = ComplianceAction(service, parentId, "complianceEvidenceAdd"); replacement.description = "Replacement"; replacement.evidenceCategory = "749910000"; replacement.referenceType = "file"; service.Run(replacement);
+        Check(service.Get(LedgerCommand.Evidence, firstId).GetAttributeValue<OptionSetValue>("statecode").Value == 1, "Removing a reference permits a new file and retains old evidence history");
     }
     static Request UploadRequest(Guid evidence) { return new Request { command = "complianceUpload", id = evidence.ToString("D"), operationId = Guid.NewGuid().ToString("D"), fileName = "original.docx", fileType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document", fileBody = "dGVzdA==" }; }
     static void ComplianceUploadTests()

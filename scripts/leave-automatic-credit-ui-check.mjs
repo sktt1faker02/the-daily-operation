@@ -45,14 +45,17 @@ async function scenario({ admin = false, failed = false, width = 1280 } = {}) {
     if (url.pathname === "/src/features/leave/leave-service.ts") body = `export const buildLeaveFilter=()=>'';export const leaveService={list:async()=>({leaves:[],credits:[],conversions:[],employees:[]}),searchEmployees:async()=>({rows:[]})};`
     return body ? route.fulfill({ contentType: "text/javascript", body }) : route.continue()
   })
-  await page.goto(`${base}/${admin ? "leave" : "leave-history"}`)
+  await page.goto(`${base}/${admin ? "leave" : "leave-history"}`, { timeout: 60000 })
   return { context, page, requests, errors }
 }
 try {
   for (const width of [1280, 390]) {
     let run = await scenario({ width, failed: true })
     await run.page.getByRole("button", { name: "Retry leave update" }).waitFor().catch(async error => { console.error({ errors: run.errors, requests: run.requests, text: await run.page.locator("body").innerText() }); throw error })
-    assert.equal(run.requests.length, 1)
+    await run.page.getByRole("table", { name: "Leave records" }).waitFor()
+    assert.ok(run.requests.some(request => request.command === "myLeaves"))
+    assert.ok(!run.requests.some(request => request.command === "myCredits"))
+    assert.equal(await run.page.getByRole("region", { name: "Leave balances" }).count(), 0)
     assert.equal(await run.page.getByText("PRIVATE FAILURE").count(), 0)
     await run.page.getByRole("button", { name: "Retry leave update" }).click()
     await run.page.getByRole("region", { name: "Leave balances" }).getByText("4", { exact: false }).first().waitFor()
@@ -61,13 +64,20 @@ try {
     assert.deepEqual(run.errors, []); checks++; await run.context.close()
     run = await scenario({ admin: true, width })
     await run.page.getByText(/10 employee records checked/).waitFor()
-    await run.page.getByRole("heading", { name: "Leave Management" }).waitFor()
+    assert.equal(await run.page.getByRole("status").filter({hasText:"Updating leave balances"}).count(), 1)
+    assert.equal(await run.page.getByRole("alert").count(), 0)
+    assert.equal(await run.page.getByRole("button", {name:"Retry pending update"}).count(), 0)
+    await run.page.getByRole("button", { name: "Add Leave" }).waitFor()
+    await run.page.waitForFunction(() => ![...document.querySelectorAll("button")].find(button => button.textContent === "Add Leave")?.disabled)
     assert.deepEqual(run.requests.map(request => request.command), ["autoAll", "autoStatus"])
     assert.deepEqual(run.errors, []); checks++; await run.context.close()
   }
   const run = await scenario({ admin: true, failed: true })
   await run.page.getByRole("button", { name: "Retry leave update" }).waitFor()
-  assert.equal(await run.page.getByRole("heading", { name: "Leave Management" }).count(), 0)
+  await run.page.getByRole("table", { name: "Leave records" }).waitFor()
+  assert.equal(await run.page.getByRole("heading", { name: "Leave Management" }).count(), 1)
+  assert.equal(await run.page.getByRole("button", { name: "Add Leave" }).isDisabled(), true)
+  assert.equal(await run.page.getByRole("button", { name: "Refresh balance", exact: true }).isDisabled(), true)
   await run.page.getByRole("button", { name: "Retry leave update" }).click()
   await run.page.getByRole("heading", { name: "Leave Management" }).waitFor()
   assert.ok(run.requests.some(request => request.command === "autoRetry"))

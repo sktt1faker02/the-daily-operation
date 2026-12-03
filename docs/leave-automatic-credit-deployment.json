@@ -1,0 +1,53 @@
+{
+  "BackupSHA256": "02CCDBAB73F3E8051BD15F239C376A417A05B164F201CA7A1622FE0DC5461938",
+  "Version": "1.0.3.15",
+  "BusinessDataWrites": "Approved automatic current-year credit processing ran after deployment; no reset, migration or historical payroll changes.",
+  "Environment": "https://org9a7651f0.crm5.dynamics.com",
+  "SHA256": "45AF8301BCDFC1E37676FD7BBAE937C08F41476C9631E52B0AF83528CD467E1B",
+  "Steps": [
+    {
+      "Id": "025242d8-d7ee-f111-84e9-000d3a8014e4",
+      "Name": "A365 Leave AutomaticCreditWorker a365_leavecoordination Create",
+      "ImageId": "23b57420-d8ee-f111-84e9-70a8a5036aa3",
+      "Stage": 40,
+      "Alias": "CreditJob",
+      "Attributes": "a365_name,a365_token",
+      "Mode": 1
+    },
+    {
+      "Id": "46248026-d8ee-f111-84e9-70a8a5036aa3",
+      "Name": "A365 Leave AutomaticCreditWorker a365_leavecoordination Update",
+      "ImageId": "69fe7626-d8ee-f111-84e9-000d3a8014e4",
+      "Stage": 40,
+      "Alias": "CreditJob",
+      "Attributes": "a365_name,a365_token",
+      "Mode": 1
+    },
+    {
+      "Id": "3b10932c-d8ee-f111-84e9-70a8a5036aa3",
+      "Name": "A365 Leave RecordEmployeeRegularization a365_employee Update",
+      "ImageId": "6dfc6732-d8ee-f111-84e9-000d3a8014e4",
+      "Stage": 40,
+      "Alias": "EmploymentBefore",
+      "Attributes": "a365_employmenttype",
+      "Mode": 0
+    }
+  ],
+  "VerifiedAt": "2026-12-03T07:16:18.7285529Z",
+  "LiveVerification": {
+    "day": "2026-12-03",
+    "automaticStatus": "completed",
+    "processed": 8,
+    "signedInOwnerPersonalUpdate": true,
+    "signedInOwnerScopedLeaveAndCreditReads": true,
+    "serverChecksPassed": 502
+  },
+  "FinalChecks": {
+    "applicationTests": 680,
+    "applicationTestFiles": 64,
+    "serverChecks": 502,
+    "sourceLint": "passed (generated artifacts/work directories excluded)",
+    "productionBuild": "passed (existing large-chunk warnings)",
+    "syntheticBrowserScenarios": 5
+  }
+}
