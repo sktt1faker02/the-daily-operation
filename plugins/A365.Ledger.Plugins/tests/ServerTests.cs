@@ -27,6 +27,7 @@ sealed class Boundary : IOrganizationService, IOrganizationServiceFactory, IServ
     public int FailWrite, Writes;
     public bool FailAllWrites;
     public int MetadataReads;
+    public int MaxUploadFileSize = 5242880;
     public Dictionary<string, int> CategoryMetadata = Rules.Labels.Select((label, index) => new { label, index }).ToDictionary(item => item.label, item => 749910000 + item.index);
     public Action BeforeUpsert, BeforeAggregate;
     public Guid Actor = Guid.NewGuid();
@@ -80,13 +81,30 @@ sealed class Boundary : IOrganizationService, IOrganizationServiceFactory, IServ
     public EntityCollection RetrieveMultiple(QueryBase queryBase)
     {
         if (queryBase is FetchExpression) {
+            var fetch = ((FetchExpression)queryBase).Query;
+            if (fetch.Contains("name='a365_governmentcompliance'")) {
+                var xml = new System.Xml.XmlDocument(); xml.LoadXml(fetch);
+                if (xml.SelectSingleNode("/fetch/entity/filter/condition[@attribute='statecode' and @operator='eq' and @value='0']") == null) throw new Exception("Compliance aggregate must filter active rows");
+                var compliance = Rows.Values.Where(row => row.LogicalName == LedgerCommand.Compliance && row.GetAttributeValue<OptionSetValue>("statecode").Value == 0);
+                var grouped = compliance.GroupBy(row => new { year = row.GetAttributeValue<int>("a365_year"), month = row.GetAttributeValue<int>("a365_month"), status = row.GetAttributeValue<OptionSetValue>("a365_compliancestatus").Value });
+                return new EntityCollection(grouped.Select(group => {
+                    var row = new Entity(LedgerCommand.Compliance);
+                    row["year"] = new AliasedValue(LedgerCommand.Compliance, "a365_year", group.Key.year);
+                    row["month"] = new AliasedValue(LedgerCommand.Compliance, "a365_month", group.Key.month);
+                    row["status"] = new AliasedValue(LedgerCommand.Compliance, "a365_compliancestatus", new OptionSetValue(group.Key.status));
+                    row["count"] = new AliasedValue(LedgerCommand.Compliance, "a365_governmentcomplianceid", group.Count());
+                    row["entered"] = new AliasedValue(LedgerCommand.Compliance, "a365_amountdue", group.Count(item => item.Contains("a365_amountdue") && item["a365_amountdue"] != null));
+                    row["amount"] = new AliasedValue(LedgerCommand.Compliance, "a365_amountdue", group.Sum(item => item.GetAttributeValue<decimal?>("a365_amountdue") ?? 0m));
+                    return row;
+                }).ToList());
+            }
             if (BeforeAggregate != null) { var action = BeforeAggregate; BeforeAggregate = null; action(); }
             var groups = Ledger.Where(row => Matches(row, aggregateFilter)).GroupBy(row => row.GetAttributeValue<string>("a365_direction"));
             var aggregates = groups.Select(group => { var row = new Entity(LedgerCommand.Table); row["direction"] = new AliasedValue(LedgerCommand.Table, "a365_direction", group.Key); row["amount"] = new AliasedValue(LedgerCommand.Table, "a365_amount", group.Sum(item => item.GetAttributeValue<decimal>("a365_amount"))); row["count"] = new AliasedValue(LedgerCommand.Table, LedgerCommand.Table + "id", group.Count()); return row; }).ToList();
             return new EntityCollection(aggregates);
         }
         var query = (QueryExpression)queryBase;
-        if (query.EntityName == "organization") { var organization = new Entity("organization", Guid.NewGuid()); organization["isauditenabled"] = AuditEnabled; return new EntityCollection(new List<Entity> { organization }); }
+        if (query.EntityName == "organization") { var organization = new Entity("organization", Guid.NewGuid()); organization["isauditenabled"] = AuditEnabled; organization["maxuploadfilesize"] = MaxUploadFileSize; organization["blockedattachments"] = "exe"; return new EntityCollection(new List<Entity> { organization }); }
         if (query.EntityName == "role") return new EntityCollection(Admin ? new List<Entity> { new Entity("role", Guid.NewGuid()) } : new List<Entity>());
         var rows = Rows.Values.Where(row => row.LogicalName == query.EntityName && Matches(row, query.Criteria)).Select(Copy).ToList();
         if (query.PageInfo.Count > 0) {
@@ -107,6 +125,10 @@ sealed class Boundary : IOrganizationService, IOrganizationServiceFactory, IServ
             if (condition.Operator == ConditionOperator.Null) results.Add(value == null);
             else if (condition.Operator == ConditionOperator.Equal) results.Add(object.Equals(Value(value), Value(condition.Values[0])));
             else if (condition.Operator == ConditionOperator.In) results.Add(condition.Values.Any(candidate => object.Equals(Value(value), Value(candidate))));
+            else if (condition.Operator == ConditionOperator.Like) {
+                var pattern = Convert.ToString(condition.Values[0]).Trim('%').Replace("[[]", "[").Replace("[%]", "%").Replace("[_]", "_");
+                results.Add(Convert.ToString(value).IndexOf(pattern, StringComparison.OrdinalIgnoreCase) >= 0);
+            }
             else throw new Exception("Unimplemented test query " + condition.Operator);
         }
         results.AddRange(filter.Filters.Select(child => Matches(row, child)));
@@ -322,6 +344,9 @@ static class Tests
     static Request ComplianceAction(Boundary service, Guid id, string command) { return new Request { command = command, id = id.ToString("D"), version = service.Get(LedgerCommand.Compliance, id).RowVersion, operationId = Guid.NewGuid().ToString("D"), date = "2026-03-01" }; }
     static void ComplianceTests()
     {
+        ComplianceMonthAndDeleteTests();
+        ComplianceWholeMonthDeleteTests();
+        ComplianceUploadTests();
         var service = Fixture(); var save = ComplianceSave(null); service.Run(save); var id = Rules.Id(save.operationId);
         Check(service.Get(LedgerCommand.Compliance, id)["a365_amountdue"] == null && service.Ledger.Count == 0, "Blank pending amount stays null and creates no ledger");
         Reject(() => service.Run(ComplianceAction(service, id, "compliancePay")), "Blank amount cannot be Paid");
@@ -370,5 +395,125 @@ static class Tests
         Reject(() => service.Guard(new ProtectComplianceWrites(), "Delete", note.ToEntityReference(), false), "Shared evidence binary cannot be deleted through native Notes Delete");
         service.Admin = false; Reject(() => service.Run(new Request { command = "complianceList", year = "2026", month = "2" }), "Employee cannot query compliance command");
         Reject(() => service.Guard(new ProtectComplianceWrites(), "Create", reference, false), "Employee cannot create native evidence");
+    }
+    static Request UploadRequest(Guid evidence) { return new Request { command = "complianceUpload", id = evidence.ToString("D"), operationId = Guid.NewGuid().ToString("D"), fileName = "original.docx", fileType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document", fileBody = "dGVzdA==" }; }
+    static void ComplianceUploadTests()
+    {
+        var service = Fixture(); var parent = ComplianceSave("0"); service.Run(parent); var parentId = Rules.Id(parent.operationId);
+        var add = new Request { command = "complianceEvidenceAdd", id = parentId.ToString("D"), version = service.Get(LedgerCommand.Compliance, parentId).RowVersion, operationId = Guid.NewGuid().ToString("D"), description = "Existing original reference", referenceType = "file", evidenceCategory = "749910000" };
+        service.Run(add); var evidenceId = Rules.Id(add.operationId);
+        var oldFingerprint = Rules.Fingerprint(add); add.fileName = "ignored"; add.fileBody = "ignored";
+        Check(Rules.Fingerprint(add) == oldFingerprint, "New upload fields preserve older evidence-operation fingerprints"); service.Run(add);
+        var upload = UploadRequest(evidenceId);
+        upload.fileName = "blocked.exe"; Reject(() => service.Run(upload), "Server enforces blocked file extensions"); upload.fileName = "original.docx";
+        upload.fileBody = "not-base64!"; Reject(() => service.Run(upload), "Server rejects invalid attachment content"); upload.fileBody = "dGVzdA==";
+        service.MaxUploadFileSize = 4; Reject(() => service.Run(upload), "Server enforces the live encoded attachment limit"); service.MaxUploadFileSize = 5242880;
+        for (var failure = 1; failure <= 5; failure++) {
+            service.FailAllWrites = true; service.Writes = 0; service.FailWrite = failure;
+            Reject(() => service.Run(upload), "Upload rollback at write " + failure);
+            Check(!service.Rows.Values.Any(row => row.LogicalName == "annotation") && service.Get(LedgerCommand.Evidence, evidenceId).GetAttributeValue<string>("a365_name") == "Existing original reference", "Failed upload leaves the reference retryable without a partial attachment");
+        }
+        service.FailAllWrites = false; service.FailWrite = 0;
+        service.Run(upload); service.Run(upload);
+        var note = service.Get("annotation", evidenceId);
+        Check(note.GetAttributeValue<string>("documentbody") == "dGVzdA==" && note.GetAttributeValue<string>("filename") == "original.docx" && note.GetAttributeValue<EntityReference>("objectid").Id == evidenceId, "Command creates the exact file on its existing original reference");
+        Check(service.Rows.Values.Count(row => row.LogicalName == "annotation") == 1, "Lost upload response replays without another Note");
+        service.Run(UploadRequest(evidenceId));
+        Check(service.Rows.Values.Count(row => row.LogicalName == "annotation") == 1, "Another matching retry preserves the immutable saved file");
+        var different = UploadRequest(evidenceId); different.fileBody = "bmV3";
+        Reject(() => service.Run(different), "A retry cannot overwrite the file with different bytes");
+        var copied = service.Get(LedgerCommand.Evidence, evidenceId); copied["a365_fileevidence"] = copied.ToEntityReference(); service.Put(copied);
+        Reject(() => service.Run(UploadRequest(evidenceId)), "Uploads to copied references are rejected"); copied.Attributes.Remove("a365_fileevidence"); service.Put(copied);
+        service.Run(ComplianceAction(service, parentId, "compliancePay"));
+        Reject(() => service.Run(UploadRequest(evidenceId)), "Paid items reject new upload operations");
+        service.Run(upload);
+        Check(service.Get("annotation", evidenceId).GetAttributeValue<string>("documentbody") == "dGVzdA==", "Old upload receipt after payment never rewrites file bytes");
+        service.Admin = false; Reject(() => service.Run(upload), "Employees cannot replay or invoke upload commands");
+    }
+    static void ComplianceWholeMonthDeleteTests()
+    {
+        var service = Fixture();
+        var first = ComplianceSave("7600"); service.Run(first); var firstId = Rules.Id(first.operationId);
+        var second = ComplianceSave("-100.25"); service.Run(second); var secondId = Rules.Id(second.operationId);
+        var other = ComplianceSave("1"); other.month = "3"; service.Run(other);
+        service.Run(ComplianceAction(service, firstId, "compliancePay"));
+        var preview = (Dictionary<string, object>)service.Run(new Request { command = "complianceDeleteMonthPreview", year = "2026", month = "2" });
+        Check(Convert.ToInt32(preview["count"]) == 2 && Convert.ToInt32(preview["paidCount"]) == 1, "Month deletion preview identifies every active item and Paid blocker");
+        var remove = new Request { command = "complianceDeleteMonth", year = "2026", month = "2", revision = (string)preview["revision"], operationId = Guid.NewGuid().ToString("D") };
+        Reject(() => service.Run(remove), "A mixed Paid/Pending month cannot be partially deleted");
+        Check(service.Get(LedgerCommand.Compliance, firstId).GetAttributeValue<OptionSetValue>("statecode").Value == 0 && service.Get(LedgerCommand.Compliance, secondId).GetAttributeValue<OptionSetValue>("statecode").Value == 0, "Blocked month deletion leaves all items active");
+        service.Run(ComplianceAction(service, firstId, "complianceUnlock"));
+        preview = (Dictionary<string, object>)service.Run(new Request { command = "complianceDeleteMonthPreview", year = "2026", month = "2" });
+        var added = ComplianceSave(null); service.Run(added);
+        remove.revision = (string)preview["revision"];
+        Reject(() => service.Run(remove), "A newly added item invalidates a reviewed month deletion");
+        preview = (Dictionary<string, object>)service.Run(new Request { command = "complianceDeleteMonthPreview", year = "2026", month = "2" });
+        var edit = ComplianceSave("-200"); edit.id = secondId.ToString("D"); edit.version = service.Get(LedgerCommand.Compliance, secondId).RowVersion; service.Run(edit);
+        remove.revision = (string)preview["revision"];
+        Reject(() => service.Run(remove), "An edited item invalidates a reviewed month deletion");
+        preview = (Dictionary<string, object>)service.Run(new Request { command = "complianceDeleteMonthPreview", year = "2026", month = "2" });
+        remove.revision = (string)preview["revision"];
+        // Coordination + two writes per item + operation receipt + revision.
+        for (var failure = 1; failure <= 9; failure++) {
+            service.FailAllWrites = true; service.Writes = 0; service.FailWrite = failure;
+            Reject(() => service.Run(remove), "Month deletion rolls back at write " + failure);
+            Check(service.Rows.Values.Count(row => row.LogicalName == LedgerCommand.Compliance && row.GetAttributeValue<int>("a365_month") == 2 && row.GetAttributeValue<OptionSetValue>("statecode").Value == 0) == 3, "Failed month deletion never leaves a partially removed month");
+        }
+        service.FailAllWrites = false; service.FailWrite = 0;
+        var result = (Dictionary<string, object>)service.Run(remove);
+        Check(Convert.ToInt32(result["count"]) == 3 && ((object[])result["itemIds"]).Length == 3, "Confirmed month deletion removes all reviewed items together");
+        Check(service.Rows.Values.Count(row => row.LogicalName == LedgerCommand.Compliance && row.GetAttributeValue<int>("a365_month") == 2 && row.GetAttributeValue<OptionSetValue>("statecode").Value == 0) == 0, "Deleted month has no active items");
+        Check(service.Get(LedgerCommand.Compliance, Rules.Id(other.operationId)).GetAttributeValue<OptionSetValue>("statecode").Value == 0, "Another month is unchanged");
+        Check(service.Ledger.Single().GetAttributeValue<decimal>("a365_amount") == 7600m && service.Get(LedgerCommand.Compliance, firstId).Contains("a365_paidon"), "Whole-month deletion after Unlock retains financial history and expense");
+        var late = ComplianceSave("9"); service.Run(late); service.Run(remove);
+        Check(service.Get(LedgerCommand.Compliance, Rules.Id(late.operationId)).GetAttributeValue<OptionSetValue>("statecode").Value == 0, "Receipt replay cannot delete later new items in the same month");
+        service.Admin = false;
+        Reject(() => service.Run(new Request { command = "complianceDeleteMonthPreview", year = "2026", month = "2" }), "Employee cannot preview whole-month deletion");
+        Reject(() => service.Run(remove), "Employee cannot invoke whole-month deletion");
+        service = Fixture();
+        for (var index = 0; index < 201; index++) service.Run(ComplianceSave("0"));
+        preview = (Dictionary<string, object>)service.Run(new Request { command = "complianceDeleteMonthPreview", year = "2026", month = "2" });
+        Check(!(bool)preview["supported"], "Oversized month deletion has an explicit setup limit");
+        Reject(() => service.Run(new Request { command = "complianceDeleteMonth", year = "2026", month = "2", revision = (string)preview["revision"], operationId = Guid.NewGuid().ToString("D") }), "Oversized month fails before removing any item");
+    }
+    static void ComplianceMonthAndDeleteTests()
+    {
+        var service = Fixture();
+        var first = ComplianceSave("7600"); service.Run(first); var id = Rules.Id(first.operationId);
+        var blank = ComplianceSave(null); service.Run(blank);
+        var negative = ComplianceSave("-100.25"); service.Run(negative);
+        var pay = ComplianceAction(service, id, "compliancePay"); service.Run(pay);
+        var paidDelete = ComplianceAction(service, id, "complianceDelete");
+        Reject(() => service.Run(paidDelete), "Paid compliance cannot be deleted");
+        var months = service.Run(new Request { command = "complianceMonths" }) as Dictionary<string, object>;
+        var summary = ((object[])months["rows"]).Cast<Dictionary<string, object>>().Single();
+        Check(Convert.ToInt32(summary["count"]) == 3 && Convert.ToInt32(summary["paidCount"]) == 1 && Convert.ToInt32(summary["unentered"]) == 1, "Month overview counts all active items and distinguishes blank amounts");
+        Check((string)summary["total"] == "7499.75" && (string)summary["paid"] == "7600.00" && (string)summary["pending"] == "-100.25", "Month totals preserve signed decimals across statuses");
+        service.Run(ComplianceAction(service, id, "complianceUnlock"));
+        var staleDelete = ComplianceAction(service, id, "complianceDelete"); staleDelete.version = "stale";
+        Reject(() => service.Run(staleDelete), "Stale deletion is rejected");
+        for (var failure = 1; failure <= 5; failure++) {
+            service.FailAllWrites = true; service.Writes = 0; service.FailWrite = failure;
+            var failedDelete = ComplianceAction(service, id, "complianceDelete");
+            Reject(() => service.Run(failedDelete), "Delete failure at write " + failure + " rolls back the operation");
+            Check(service.Get(LedgerCommand.Compliance, id).GetAttributeValue<OptionSetValue>("statecode").Value == 0 && service.Ledger.Single().GetAttributeValue<decimal>("a365_amount") == 7600m, "Failed delete keeps active source and expense intact");
+        }
+        service.FailAllWrites = false; service.FailWrite = 0;
+        var remove = ComplianceAction(service, id, "complianceDelete"); service.Run(remove);
+        Check(service.Get(LedgerCommand.Compliance, id).GetAttributeValue<OptionSetValue>("statecode").Value == 1, "Delete removes a pending compliance item from active work");
+        Check(service.Ledger.Single().GetAttributeValue<decimal>("a365_amount") == 7600m && service.Get(LedgerCommand.Compliance, id).Contains("a365_paidon"), "Delete after Unlock preserves payment metadata and linked expense");
+        var replay = service.Run(remove) as Dictionary<string, object>;
+        Check((string)replay["id"] == id.ToString("D"), "Lost deletion response can be retried using the same operation receipt");
+        Reject(() => service.Run(ComplianceAction(service, id, "compliancePay")), "Removed item cannot be paid again");
+        var edit = ComplianceSave("8000"); edit.id = id.ToString("D"); edit.version = service.Get(LedgerCommand.Compliance, id).RowVersion;
+        Reject(() => service.Run(edit), "Removed item cannot be edited through a stale form");
+        months = service.Run(new Request { command = "complianceMonths" }) as Dictionary<string, object>;
+        summary = ((object[])months["rows"]).Cast<Dictionary<string, object>>().Single();
+        Check(Convert.ToInt32(summary["count"]) == 2 && (string)summary["total"] == "-100.25", "Deleted amounts are excluded from monthly summaries");
+        var search = service.Run(new Request { command = "complianceList", year = "2026", month = "2", search = "not present" }) as Dictionary<string, object>;
+        Check(((object[])search["rows"]).Length == 0, "Search filters items on the server");
+        service.Admin = false;
+        Reject(() => service.Run(new Request { command = "complianceMonths" }), "Employee cannot retrieve monthly summaries");
+        Reject(() => service.Run(ComplianceAction(service, Rules.Id(blank.operationId), "complianceDelete")), "Employee cannot delete a compliance item");
     }
 }

@@ -16,6 +16,7 @@ import { AdminOnly } from "@/features/payroll/role-gate"
 import LedgerPage from "@/pages/ledger"
 import { LedgerOnly } from "@/features/accounting/ledger/ledger-access"
 import GovernmentCompliancePage from "@/pages/government-compliance"
+import GovernmentComplianceMonthPage from "@/pages/government-compliance-month"
 import { ComplianceOnly } from "@/features/government-compliance/compliance-access"
 
 // IMPORTANT: Do not remove or modify the code below!
@@ -36,6 +37,7 @@ export const router = createBrowserRouter([
       { path: "employees", element: <AdminOnly><EmployeesPage /></AdminOnly> },
       { path: "ledger", element: <LedgerOnly><LedgerPage /></LedgerOnly> },
       { path: "government-compliance", element: <ComplianceOnly><GovernmentCompliancePage /></ComplianceOnly> },
+      { path: "government-compliance/:year/:month", element: <ComplianceOnly><GovernmentComplianceMonthPage /></ComplianceOnly> },
       { path: "leave", element: <LeavePage /> },
       { path: "leave-conversion", element: <LeaveConversionPage /> },
       { path: "leave-conversion/:year", element: <LeaveConversionPage /> },

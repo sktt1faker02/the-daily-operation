@@ -76,7 +76,7 @@ namespace A365.Ledger.Plugins
             if (request == null) Rules.Fail("The request is missing.");
             // Only mutations take a write lock. Read/export commands compare
             // financial revisions around their reads without changing records.
-            bool readOnly = new[] { "list", "operation", "historyPreview", "historyJobs", "sources", "complianceList", "complianceDetail", "complianceOptions", "complianceCopyPreview", "complianceDownload" }.Contains(request.command);
+            bool readOnly = new[] { "list", "operation", "historyPreview", "historyJobs", "sources", "complianceMonths", "complianceList", "complianceDetail", "complianceOptions", "complianceCopyPreview", "complianceDeleteMonthPreview", "complianceDownload" }.Contains(request.command);
             var coordination = GetCoordination(system, !readOnly);
             var revision = coordination.GetAttributeValue<string>("a365_revision");
             var categories = Json.Deserialize<Dictionary<string, int>>(coordination.GetAttributeValue<string>("a365_categories"));
@@ -101,7 +101,7 @@ namespace A365.Ledger.Plugins
                 // transaction. The coordination lock lasts until that transaction
                 // commits, serializing native edits/uploads with pay and copy.
                 if (request.command == "complianceNativeLock") {
-                    if (!string.IsNullOrEmpty(request.itemId)) { var evidence = Required(caller, Evidence, Rules.Id(request.itemId)); CompliancePendingOnly(Required(caller, Compliance, evidence.GetAttributeValue<EntityReference>("a365_complianceitem").Id)); ComplianceLock(caller, evidence); }
+                    if (!string.IsNullOrEmpty(request.itemId)) { var evidence = Required(caller, Evidence, Rules.Id(request.itemId)); var parent = Required(caller, Compliance, evidence.GetAttributeValue<EntityReference>("a365_complianceitem").Id); ComplianceActiveOnly(parent); CompliancePendingOnly(parent); ComplianceLock(caller, evidence); }
                     context.OutputParameters["Response"] = Json.Serialize(new { locked = true }); return;
                 }
                 var operation = Rules.Id(request.operationId);

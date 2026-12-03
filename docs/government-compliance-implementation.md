@@ -100,9 +100,14 @@ bindings were created with `pa app add data-source`.
    used. Saved attachment content/parent/ownership is immutable, even after Unlock.
    Replacement adds a new evidence row. Copies reference the original evidence
    through the Restrict self-lookup; removal does not delete shared content. The
-   app first saves an evidence row, then creates its deterministic Notes record.
-   An uncertain upload checks existing bytes/filename before attempting creation;
-   failed uploads remain visible and retryable rather than pretending atomicity.
+   app first saves an evidence row, then uses the existing secured command API's
+   `complianceUpload` operation to create its deterministic Notes record as the
+   caller. This avoids native SDK CRUD's rejected `$batch` transport. Upload has
+   its own stable operation ID; receipts retain a fingerprint, not file bytes.
+   An uncertain upload checks its receipt; the server also checks existing
+   bytes/filename before attempting creation. Failed uploads retain the file and
+   reference. An incomplete original reference has a Retry upload control after
+   reopening the dialog; it uploads to that same reference without creating another.
 10. Generate table/API/connector bindings through the installed CLI. Never hand-edit
     generated sources or write solution XML. Export/unpack authorized metadata into
     the repository after provisioning. App/server deployment needs its own confirmed

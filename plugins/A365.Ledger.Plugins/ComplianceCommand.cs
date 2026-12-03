@@ -16,7 +16,12 @@ namespace A365.Ledger.Plugins
         public string agency { get; set; } public string paymentType { get; set; } public string dueDate { get; set; }
         public string evidenceCategory { get; set; } public string referenceType { get; set; } public string url { get; set; }
         public string itemId { get; set; }
-        public string[] ComplianceFingerprint() { return new[] { year, month, sourceYear, sourceMonth, agency, paymentType, dueDate, evidenceCategory, referenceType, url, itemId }; }
+        public string fileName { get; set; } public string fileType { get; set; } public string fileBody { get; set; }
+        public string[] ComplianceFingerprint() {
+            var fields = new[] { year, month, sourceYear, sourceMonth, agency, paymentType, dueDate, evidenceCategory, referenceType, url, itemId };
+            // Preserve every previously committed compliance receipt fingerprint.
+            return command == "complianceUpload" ? fields.Concat(new[] { fileName, fileType, fileBody }).ToArray() : fields;
+        }
     }
     public sealed partial class LedgerCommand
     {
@@ -44,6 +49,7 @@ namespace A365.Ledger.Plugins
             var filter = Where("a365_year", ComplianceInteger(year, 1900, 9999)); filter.AddCondition("a365_month", ConditionOperator.Equal, ComplianceInteger(month, 1, 12)); filter.AddCondition("statecode", ConditionOperator.Equal, 0); return filter;
         }
         internal static void CompliancePendingOnly(Entity item) { if (ComplianceStatus(item) != CompliancePending) Rules.Fail("Unlock this Paid compliance item before changing it."); }
+        internal static void ComplianceActiveOnly(Entity item) { var state = item.GetAttributeValue<OptionSetValue>("statecode"); if (state != null && state.Value != 0) Rules.Fail("This compliance item was deleted. Refresh the month."); }
         internal static void ComplianceLock(IOrganizationService service, Entity item)
         {
             var target = new Entity(item.LogicalName, item.Id) { RowVersion = Version(item) }; target["a365_name"] = item.GetAttributeValue<string>("a365_name");
@@ -74,21 +80,67 @@ namespace A365.Ledger.Plugins
                 paidOn = item.Contains("a365_paidon") ? item.GetAttributeValue<DateTime>("a365_paidon").ToString("o") : null, paidBy = ReferenceId(item, "a365_paidby"), unlockedOn = item.Contains("a365_unlockedon") ? item.GetAttributeValue<DateTime>("a365_unlockedon").ToString("o") : null, unlockedBy = ReferenceId(item, "a365_unlockedby"), copiedFrom = ReferenceId(item, "a365_copiedfrom"), ledgerId = linked.Count == 0 ? null : linked[0].Id.ToString("D"), ledgerAmount = linked.Count == 0 ? null : linked[0].GetAttributeValue<decimal>("a365_amount").ToString("0.00", CultureInfo.InvariantCulture) };
         }
         private static string ReferenceId(Entity row, string field) { var value = row.GetAttributeValue<EntityReference>(field); return value == null ? null : value.Id.ToString("D"); }
+        private static string ComplianceMonthRevision(IEnumerable<Entity> rows)
+        {
+            return Rules.Hash(string.Join("|", rows.OrderBy(row => row.Id).Select(row => row.Id.ToString("D") + ":" + Version(row))));
+        }
+        private static decimal ComplianceAggregate(Entity row, string alias)
+        {
+            var value = row.GetAttributeValue<AliasedValue>(alias);
+            if (value == null || value.Value == null) return 0m;
+            var choice = value.Value as OptionSetValue;
+            return choice == null ? Convert.ToDecimal(value.Value, CultureInfo.InvariantCulture) : choice.Value;
+        }
+        private static object ComplianceMonths(IOrganizationService caller)
+        {
+            // Return only grouped summaries, never every obligation's history.
+            // Platform aggregate limits fail explicitly rather than truncate totals.
+            var fetch = "<fetch aggregate='true'><entity name='" + Compliance + "'>" +
+                "<attribute name='a365_year' alias='year' groupby='true'/>" +
+                "<attribute name='a365_month' alias='month' groupby='true'/>" +
+                "<attribute name='a365_compliancestatus' alias='status' groupby='true'/>" +
+                "<attribute name='a365_governmentcomplianceid' alias='count' aggregate='count'/>" +
+                "<attribute name='a365_amountdue' alias='entered' aggregate='countcolumn'/>" +
+                "<attribute name='a365_amountdue' alias='amount' aggregate='sum'/>" +
+                "<filter><condition attribute='statecode' operator='eq' value='0'/></filter>" +
+                "<order alias='year' descending='true'/><order alias='month' descending='true'/></entity></fetch>";
+            var result = caller.RetrieveMultiple(new FetchExpression(fetch));
+            if (result.MoreRecords) Rules.Fail("There are too many compliance months to summarize. Contact your administrator.");
+            return new { rows = result.Entities.GroupBy(row => new { year = (int)ComplianceAggregate(row, "year"), month = (int)ComplianceAggregate(row, "month") })
+                .OrderByDescending(group => group.Key.year).ThenByDescending(group => group.Key.month).Select(group => new {
+                    year = group.Key.year, month = group.Key.month,
+                    count = (int)group.Sum(row => ComplianceAggregate(row, "count")),
+                    paidCount = (int)group.Where(row => ComplianceAggregate(row, "status") == CompliancePaid).Sum(row => ComplianceAggregate(row, "count")),
+                    unentered = (int)group.Sum(row => ComplianceAggregate(row, "count") - ComplianceAggregate(row, "entered")),
+                    total = group.Sum(row => ComplianceAggregate(row, "amount")).ToString("0.00", CultureInfo.InvariantCulture),
+                    paid = group.Where(row => ComplianceAggregate(row, "status") == CompliancePaid).Sum(row => ComplianceAggregate(row, "amount")).ToString("0.00", CultureInfo.InvariantCulture),
+                    pending = group.Where(row => ComplianceAggregate(row, "status") == CompliancePending).Sum(row => ComplianceAggregate(row, "amount")).ToString("0.00", CultureInfo.InvariantCulture)
+                }).ToArray() };
+        }
         private static object ComplianceRead(Request request, IOrganizationService caller, IOrganizationService system)
         {
+            if (request.command == "complianceMonths") return ComplianceMonths(caller);
+            if (request.command == "complianceDeleteMonthPreview") {
+                var items = Read(caller, Compliance, ComplianceMonth(request.year, request.month));
+                return new { count = items.Count, paidCount = items.Count(item => ComplianceStatus(item) == CompliancePaid), supported = items.Count <= CopyWorkLimit, workLimit = CopyWorkLimit, revision = ComplianceMonthRevision(items) };
+            }
             if (request.command == "complianceOptions") {
                 var org = system.RetrieveMultiple(new QueryExpression("organization") { ColumnSet = new ColumnSet("maxuploadfilesize", "blockedattachments"), TopCount = 1 }).Entities.Single();
                 return new { agencies = ComplianceChoices(caller, Compliance, "a365_governmentagency").Select(pair => new { value = pair.Key, label = pair.Value }), paymentTypes = ComplianceChoices(caller, Compliance, "a365_paymenttype").Select(pair => new { value = pair.Key, label = pair.Value }), maxEncodedFileBytes = org.GetAttributeValue<int>("maxuploadfilesize"), blockedExtensions = org.GetAttributeValue<string>("blockedattachments") };
             }
             if (request.command == "complianceList") {
                 var query = new QueryExpression(Compliance) { ColumnSet = new ColumnSet(true), Criteria = ComplianceMonth(request.year, request.month), PageInfo = new PagingInfo { Count = 25, PageNumber = 1 } };
+                var search = (request.search ?? "").Trim();
+                if (search.Length > 200) Rules.Fail("Search allows at most 200 characters.");
+                if (search.Length > 0) query.Criteria.AddCondition("a365_name", ConditionOperator.Like, "%" + search.Replace("[", "[[]").Replace("%", "[%]").Replace("_", "[_]") + "%");
+                var scope = request.year + "/" + request.month + (search.Length == 0 ? "" : "/" + Rules.Hash(search));
                 query.AddOrder("a365_duedate", OrderType.Ascending); query.AddOrder(Compliance + "id", OrderType.Ascending);
                 if (!string.IsNullOrEmpty(request.cursor)) {
-                    try { var page = Json.Deserialize<Dictionary<string, string>>(System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(request.cursor))); if (page["scope"] != request.year + "/" + request.month) Rules.Fail("Refresh this month before paging."); query.PageInfo.PageNumber = ComplianceInteger(page["page"], 2, 100000); query.PageInfo.PagingCookie = page["cookie"]; }
+                    try { var page = Json.Deserialize<Dictionary<string, string>>(System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(request.cursor))); if (page["scope"] != scope) Rules.Fail("Refresh this month before paging."); query.PageInfo.PageNumber = ComplianceInteger(page["page"], 2, 100000); query.PageInfo.PagingCookie = page["cookie"]; }
                     catch { Rules.Fail("The page cursor is invalid. Refresh this month."); }
                 }
                 var rows = caller.RetrieveMultiple(query);
-                var next = rows.MoreRecords ? Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(Json.Serialize(new { scope = request.year + "/" + request.month, page = (query.PageInfo.PageNumber + 1).ToString(CultureInfo.InvariantCulture), cookie = rows.PagingCookie }))) : null;
+                var next = rows.MoreRecords ? Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(Json.Serialize(new { scope, page = (query.PageInfo.PageNumber + 1).ToString(CultureInfo.InvariantCulture), cookie = rows.PagingCookie }))) : null;
                 return new { rows = rows.Entities.Select(item => ComplianceRow(item, caller)).ToArray(), next = next };
             }
             if (request.command == "complianceCopyPreview") {
@@ -121,6 +173,47 @@ namespace A365.Ledger.Plugins
         }
         private static object ComplianceWrite(Request request, IPluginExecutionContext context, IOrganizationService caller, IOrganizationService system, Dictionary<string, int> categories)
         {
+            if (request.command == "complianceUpload") {
+                var evidence = Required(caller, Evidence, Rules.Id(request.id));
+                var uploadParent = Required(caller, Compliance, evidence.GetAttributeValue<EntityReference>("a365_complianceitem").Id);
+                ComplianceActiveOnly(uploadParent); CompliancePendingOnly(uploadParent);
+                if (evidence.Contains("a365_fileevidence") || evidence.GetAttributeValue<OptionSetValue>("a365_referencetype").Value != 749910000 || evidence.GetAttributeValue<OptionSetValue>("statecode").Value != 0) Rules.Fail("Upload only to an active original file reference.");
+                if (string.IsNullOrWhiteSpace(request.fileName) || request.fileName.Length > 255 || string.IsNullOrWhiteSpace(request.fileType) || request.fileType.Length > 256) Rules.Fail("Select a file with a supported filename and content type.");
+                var organization = system.RetrieveMultiple(new QueryExpression("organization") { ColumnSet = new ColumnSet("maxuploadfilesize", "blockedattachments"), TopCount = 1 }).Entities.Single();
+                if (request.fileBody == null || request.fileBody.Length > organization.GetAttributeValue<int>("maxuploadfilesize")) Rules.Fail("The file exceeds the environment's configured attachment limit.");
+                var blocked = (organization.GetAttributeValue<string>("blockedattachments") ?? "").Split(';');
+                if (blocked.Any(extension => string.Equals(extension, request.fileName.Split('.').Last(), StringComparison.OrdinalIgnoreCase))) Rules.Fail("This file type is blocked by the environment's attachment settings.");
+                byte[] bytes;
+                try { bytes = Convert.FromBase64String(request.fileBody); } catch (FormatException) { Rules.Fail("The attachment content is invalid."); return null; }
+                var notes = system.RetrieveMultiple(new QueryExpression("annotation") { ColumnSet = new ColumnSet("annotationid", "filename", "documentbody"), Criteria = Where("objectid", evidence.Id), TopCount = 2 }).Entities;
+                if (notes.Count > 1) Rules.Fail("More than one attachment is linked to this reference. Contact your administrator.");
+                if (notes.Count == 1) {
+                    byte[] saved;
+                    try { saved = Convert.FromBase64String(notes[0].GetAttributeValue<string>("documentbody") ?? ""); } catch (FormatException) { Rules.Fail("The saved attachment could not be verified. Contact your administrator."); return null; }
+                    if (notes[0].GetAttributeValue<string>("filename") != request.fileName || !saved.SequenceEqual(bytes)) Rules.Fail("A different file is already saved to this reference. Refresh before continuing.");
+                    return new { id = evidence.Id.ToString("D"), evidenceId = evidence.Id.ToString("D") };
+                }
+                if (Find(system, "annotation", evidence.Id) != null) Rules.Fail("This attachment identifier is already in use. Add a new evidence reference.");
+                ComplianceLock(caller, evidence);
+                var note = new Entity("annotation", evidence.Id);
+                note["subject"] = request.fileName; note["filename"] = request.fileName; note["mimetype"] = request.fileType; note["documentbody"] = request.fileBody; note["isdocument"] = true; note["objectid"] = evidence.ToEntityReference();
+                caller.Create(note);
+                return new { id = evidence.Id.ToString("D"), evidenceId = evidence.Id.ToString("D") };
+            }
+            if (request.command == "complianceDeleteMonth") {
+                var items = Read(caller, Compliance, ComplianceMonth(request.year, request.month));
+                if (items.Count == 0) Rules.Fail("This month has no active items to delete. Refresh the month list.");
+                if (items.Count > CopyWorkLimit) Rules.Fail("This month exceeds the supported deletion work limit. No items were deleted.");
+                if (request.revision != ComplianceMonthRevision(items)) Rules.Fail("This month changed. Refresh the deletion preview and confirm again.");
+                foreach (var item in items) CompliancePendingOnly(item);
+                foreach (var item in items.OrderBy(item => item.Id)) {
+                    ComplianceLock(caller, item);
+                    var removed = new Entity(Compliance, item.Id);
+                    removed["statecode"] = new OptionSetValue(1); removed["statuscode"] = new OptionSetValue(2);
+                    caller.Update(removed);
+                }
+                return new { id = request.operationId, count = items.Count, itemIds = items.Select(item => item.Id.ToString("D")).ToArray() };
+            }
             if (request.command == "complianceCopy") {
                 ComplianceMonth(request.year, request.month);
                 if (request.year == request.sourceYear && request.month == request.sourceMonth) Rules.Fail("Select a different target month.");
@@ -156,13 +249,22 @@ namespace A365.Ledger.Plugins
             if (request.command == "complianceSave") {
                 var row = string.IsNullOrEmpty(request.id) ? new Entity(Compliance, Rules.Id(request.operationId)) : Required(caller, Compliance, Rules.Id(request.id));
                 var exists = !string.IsNullOrEmpty(request.id);
-                if (exists) { MatchVersion(row, request.version); CompliancePendingOnly(row); ComplianceLock(caller, row); }
+                if (exists) { ComplianceActiveOnly(row); MatchVersion(row, request.version); CompliancePendingOnly(row); ComplianceLock(caller, row); }
                 var update = new Entity(Compliance, row.Id); update["a365_year"] = ComplianceInteger(request.year, 1900, 9999); update["a365_month"] = ComplianceInteger(request.month, 1, 12); update["a365_governmentagency"] = new OptionSetValue(ComplianceChoice(caller, Compliance, "a365_governmentagency", request.agency)); update["a365_paymenttype"] = new OptionSetValue(ComplianceChoice(caller, Compliance, "a365_paymenttype", request.paymentType)); update["a365_duedate"] = Rules.Day(request.dueDate); update["a365_amountdue"] = string.IsNullOrWhiteSpace(request.amount) ? (object)null : Rules.Amount(request.amount, true);
                 update["a365_compliancestatus"] = new OptionSetValue(CompliancePending); ValidateComplianceItem(caller, update);
                 if (exists) caller.Update(update); else { update["statecode"] = new OptionSetValue(0); update["statuscode"] = new OptionSetValue(1); caller.Create(update); }
                 return new { id = row.Id.ToString("D") };
             }
-            var parent = Required(caller, Compliance, Rules.Id(request.id)); MatchVersion(parent, request.version); ComplianceLock(caller, parent);
+            var parent = Required(caller, Compliance, Rules.Id(request.id)); ComplianceActiveOnly(parent); MatchVersion(parent, request.version); ComplianceLock(caller, parent);
+            if (request.command == "complianceDelete") {
+                CompliancePendingOnly(parent);
+                // Remove from active work without deleting financial/audit history,
+                // copied references, immutable attachments or the linked expense.
+                var removed = new Entity(Compliance, parent.Id);
+                removed["statecode"] = new OptionSetValue(1); removed["statuscode"] = new OptionSetValue(2);
+                caller.Update(removed);
+                return new { id = parent.Id.ToString("D") };
+            }
             if (request.command == "compliancePay") {
                 CompliancePendingOnly(parent); ValidateComplianceItem(caller, parent);
                 if (!parent.Contains("a365_amountdue") || parent["a365_amountdue"] == null) Rules.Fail("Enter an amount before marking this item Paid. Zero and signed amounts are allowed.");

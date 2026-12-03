@@ -2,6 +2,38 @@
 
 Owner-confirmed requirements, 2026-12-01.
 
+> **UI/UX update, 2026-12-02:** the owner requested Payroll-style navigation:
+> a year/quarter-filtered list of compliance months, opening a monthly detail
+> screen with totals and obligation rows. Include add, edit, delete, Excel export,
+> copy, payment and undo-paid (Unlock). Delete is available for Pending Payment,
+> including after Unlock; Paid items must be unlocked first. Preserve financial
+> history and the existing retained-Ledger behavior. The owner explicitly excluded
+> Archive/Restore. See [UI implementation and verification](docs/government-compliance-ui-update.md).
+
+> **Monthly detail refinement, 2026-12-02:** remove the summary cards, totals
+> error/retry and informational notice section from the monthly detail screen.
+> Use icon-only row actions with accessible labels and hover hints. Overview and
+> Excel totals remain available; payment/Unlock/Delete behavior is unchanged.
+
+> **Whole-month deletion, 2026-12-02:** the owner clarified that Delete is also
+> required on the month overview. Add an icon beside Export that confirms removal
+> of all active items in that month together. Existing Paid protection applies:
+> unlock every Paid item first. Preserve audit/evidence/Ledger history, reject a
+> changed preview and prevent partial deletion or duplicate retries. No Archive.
+
+> **Upload recovery correction, 2026-12-02:** the player's native Notes batch
+> transport rejects uploads for a missing Content-Type header. Use the existing
+> secured command API for attachment creation, preserve retries and saved evidence
+> references, and offer Retry upload for incomplete original file references after
+> reopening the dialog. Retain the approved Dataverse storage and access rules.
+
+> **Evidence category refinement, 2026-12-02:** remove the category selector from
+> the evidence dialog. The clicked Source Document, Confirmation Email Link or
+> Payment Receipt column determines the category shown and used for new evidence.
+
+> **Evidence footer refinement, 2026-12-02:** remove the bottom Paid on,
+> Unlocked on and retained Ledger details from evidence dialogs.
+
 > **Later implementation decisions, 2026-12-01:** the owner requested implementation
 > and approved the reviewed Dev schema, server and additive Payroll Admin permission
 > scope in `A365_DailyOperations` (`a365`). Pending amounts may be blank; Mark as Paid
