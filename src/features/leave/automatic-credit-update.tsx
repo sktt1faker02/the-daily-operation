@@ -50,8 +50,8 @@ export function AutomaticCreditUpdate({ employeeId, children }: { employeeId?: s
       return result
     },
     retry: false,
-    staleTime: 0,
-    refetchOnMount: "always",
+    staleTime: 60_000,
+    refetchOnMount: true,
     refetchOnWindowFocus: false,
     refetchInterval: query => query.state.data?.status === "queued" ? 3000 : false,
   })

@@ -411,7 +411,8 @@ for review and minor modification.
 - Editing a copied item or its evidence references must not alter the source
   month. Do not duplicate physical files unnecessarily when safe independent
   references to the same SharePoint file satisfy the copy.
-- Confirm source, destination and item count. Preserve existing target items;
+- Confirm source and destination; item-count preview is optional and the source
+  is validated internally on direct confirmation. Preserve existing target items;
   do not silently overwrite them. Prevent double-submit/retry duplication, and
   make deliberate additional copies explicit and reviewable.
 
@@ -517,8 +518,9 @@ repository conventions; business rules belong outside presentation components.
 6. Unlock confirmation explains that the existing Ledger amount remains while
    edits are pending. Show the reopened condition in item/Ledger source details
    without introducing another compliance status.
-7. Copy dialog chooses source and target Year/Month, previews item count and
-   confirms that all data/evidence will be carried over with Pending Payment status.
+7. Copy dialog chooses source and target Year/Month. Preview is optional; the
+   user may confirm directly without opening the source month. Confirmation
+   validates the source internally and carries data/evidence over as Pending Payment.
    Empty source produces a useful empty state, not an invented blank item.
 8. Missing Payment Type options or missing document setup produces useful setup
    guidance. Never invent options, silently drop attachments, show an unverified
@@ -631,7 +633,7 @@ All items are future implementation checks; none is claimed complete by this pla
 - [ ] GC-08: Posting failure rolls back both status/metadata and Ledger writes. Concurrent requests, double-submit and timeout-after-commit retry cannot duplicate expenses or replay over subsequent manual edits.
 - [ ] GC-09: Unlock returns Paid to Pending Payment while preserving the Ledger amount. Editing does not resynchronize until Mark Paid again; re-payment updates/recreates the linked row rather than adding another expense, with confirmation and audit history.
 - [ ] GC-10: Copy loads all prior business values and evidence into the target month, preserving original dates/amounts while resetting status and payment/linkage metadata. Source items remain unchanged; copied items post nothing until explicitly marked Paid.
-- [ ] GC-11: Copy confirmation identifies source/target/count; existing target items are preserved and uncertain retries do not duplicate the copy. Copied file references remain independent and cannot delete source/shared evidence.
+- [ ] GC-11: Copy confirmation identifies source/target; count preview is optional and direct confirmation validates the source internally; existing target items are preserved and uncertain retries do not duplicate the copy. Copied file references remain independent and cannot delete source/shared evidence.
 - [ ] GC-12: Direct backend entry follows documented schema/choice requirements and cannot bypass Paid/Ledger protections. No import, historical posting, reminders, approval queue or government integration is introduced.
 - [ ] GC-13: Loading/empty/error/retry states, accessible forms/dialogs, responsive tables and readable numeric/status formatting pass relevant desktop/mobile browser checks.
 - [ ] GC-14: Payroll, Leave and existing Ledger financial behavior remain correct; targeted/full tests, lint, production build and relevant server/Playwright checks pass. Record release evidence and all unresolved live verification limits.

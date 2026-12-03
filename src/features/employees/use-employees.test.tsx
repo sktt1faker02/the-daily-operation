@@ -30,11 +30,11 @@ it("initializes leave after employee creation and refreshes affected caches", as
   expect(invalidate).toHaveBeenCalledWith({ queryKey: ["leave", "conversion", "rows", 2026] })
 })
 it("keeps a committed employee successful when setup fails and explains repair", async () => {
-  vi.mocked(employeeLeaveService.sync).mockRejectedValueOnce(new Error("Retry Sync leave credits."))
+  vi.mocked(employeeLeaveService.sync).mockRejectedValueOnce(new Error("Reopen Leave Management."))
   const { result } = setup()
   await act(async () => { await expect(result.current.mutateAsync({} as EmployeeFormValues)).resolves.toEqual(employee) })
   expect(employeeService.create).toHaveBeenCalledOnce()
-  expect(toast.error).toHaveBeenCalledWith("Employee created; leave setup needs retry.", { description: "Retry Sync leave credits." })
+  expect(toast.error).toHaveBeenCalledWith("Employee created; leave setup needs retry.", { description: "Reopen Leave Management." })
 })
 it("never posts credits if employee creation fails", async () => {
   vi.mocked(employeeService.create).mockRejectedValueOnce(new Error("Create failed"))
@@ -57,13 +57,13 @@ it.each([false, true])("syncs regularization and reports a retry when leave setu
   const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } })
   const wrapper = ({ children }: PropsWithChildren) => <QueryClientProvider client={client}>{children}</QueryClientProvider>
   vi.mocked(employeeService.update).mockResolvedValue(undefined)
-  if (failed) vi.mocked(employeeLeaveService.sync).mockRejectedValueOnce(new Error("Retry Sync leave credits."))
+  if (failed) vi.mocked(employeeLeaveService.sync).mockRejectedValueOnce(new Error("Reopen Leave Management."))
   const { result } = renderHook(() => useUpdateEmployee(), { wrapper })
   await act(async () => {
     await expect(result.current.mutateAsync({ id: employee.a365_employeeid, values: { a365_employmenttype: 749910100 } as EmployeeFormValues })).resolves.toBeUndefined()
   })
   expect(employeeLeaveService.sync).toHaveBeenCalledExactlyOnceWith(employee.a365_employeeid)
-  if (failed) expect(toast.error).toHaveBeenCalledWith("Employee updated; leave setup needs retry.", { description: "Retry Sync leave credits." })
+  if (failed) expect(toast.error).toHaveBeenCalledWith("Employee updated; leave setup needs retry.", { description: "Reopen Leave Management." })
   else expect(toast.error).not.toHaveBeenCalled()
 })
 it("does not sync leave after an employee update fails", async () => {

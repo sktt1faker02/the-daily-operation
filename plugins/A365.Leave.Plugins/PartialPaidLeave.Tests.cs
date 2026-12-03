@@ -288,10 +288,30 @@ public static class PartialPaidLeaveTests
         status = fake.Send(new Request { command = "autoStep", version = attempt });
         Check((string)status["status"] == "completed" && Convert.ToInt32(status["processed"]) == 2, "Retry resumes saved paging and completes everyone");
         Check(fake.Rows.Any(row => row.LogicalName == "a365_leavecredittransaction" && row.GetAttributeValue<EntityReference>("a365_employee").Id == other.Id), "Admin job posts B as well as A");
-        personal.employeeId = fake.Employee.ToString("D"); count = fake.Rows.Count; fake.IsAdmin = false; fake.Send(personal);
+        personal.employeeId = fake.Employee.ToString("D"); count = fake.Rows.Count; fake.IsAdmin = false;
+        int cachedWrites = fake.CoordinationWrites; fake.Send(personal);
+        Check(fake.CoordinationWrites == cachedWrites, "Verified personal revisit performs no coordination writes or accrual posting");
         Check(fake.Rows.Count == count, "Admin-first then employee visit adds nothing twice");
         fake.IsAdmin = true;
-        Check((string)fake.Send(new Request { command = "autoAll" })["status"] == "queued", "A later admin visit rechecks all employees without duplicating credits");
+        int cachedReads = fake.LedgerReads;
+        Check((string)fake.Send(new Request { command = "autoAll" })["status"] == "completed", "A later unchanged admin visit reuses successful processing");
+        Check(fake.LedgerReads == cachedReads && fake.Rows.Single(row => row.Id == jobId).GetAttributeValue<string>("a365_token") == attempt, "Admin reuse avoids ledger scans and does not enqueue another attempt");
+        fake.Rows.Single(row => row.LogicalName == "a365_employee" && row.Id == other.Id)["versionnumber"] = 1L;
+        Check((string)fake.Send(new Request { command = "autoAll" })["status"] == "queued", "Employee input revision invalidates successful admin processing");
+        var beforePolicyAttempt = fake.Rows.Single(row => row.Id == jobId).GetAttributeValue<string>("a365_token");
+        var policyRow = fake.Rows.Single(row => row.LogicalName == "a365_leavepolicy");
+        policyRow["a365_policyjson"] = policyRow.GetAttributeValue<string>("a365_policyjson") + " ";
+        fake.Send(new Request { command = "autoAll" });
+        Check(fake.Rows.Single(row => row.Id == jobId).GetAttributeValue<string>("a365_token") != beforePolicyAttempt, "Policy inputs invalidate the saved job revision");
+        var job = fake.Rows.Single(row => row.Id == jobId);
+        var oldDayState = Json.Deserialize<Dictionary<string, object>>(job.GetAttributeValue<string>("a365_name").Substring("AUTO-CREDITS:".Length));
+        oldDayState["day"] = DateTime.UtcNow.AddHours(8).Date.AddDays(-1).ToString("yyyy-MM-dd");
+        job["a365_name"] = "AUTO-CREDITS:" + Json.Serialize(oldDayState);
+        Check((string)fake.Send(new Request { command = "autoAll" })["day"] == DateTime.UtcNow.AddHours(8).ToString("yyyy-MM-dd"), "New Manila day cannot reuse the prior-day job");
+        fake.Send(new Request { command = "syncEmployee", employeeId = fake.Employee.ToString("D"), year = DateTime.UtcNow.AddHours(8).Year });
+        cachedWrites = fake.CoordinationWrites;
+        fake.Send(personal);
+        Check(fake.CoordinationWrites > cachedWrites, "A normal financial lock invalidates the personal checkpoint");
         Check(!fake.Rows.Any(row => row.LogicalName == "a365_leavecashconversion" || row.LogicalName == "a365_leave"), "Automatic sync creates neither conversion nor dummy leave");
         Check(fake.Rows.Single(row => row.Id == pastCredit.Id).GetAttributeValue<decimal>("a365_days") == 12m, "Automatic catch-up and eligibility corrections preserve prior-year records");
         var unauthorizedWorker = new Fake(); unauthorizedWorker.Send(new Request { command = "autoAll" });
@@ -330,6 +350,15 @@ public static class PartialPaidLeaveTests
         asyncContext.PostEntityImages["CreditJob"] = image;
         new AutomaticCreditWorker().Execute(new WorkerServices(failedWorker, asyncContext));
         Check((string)failedWorker.Send(new Request { command = "autoStatus" })["status"] == "completed", "Failed worker resumes safely after fixing the setup issue");
+        var changedWorker = new Fake(); changedWorker.Send(new Request { command = "autoAll" });
+        var changedAttempt = changedWorker.Rows.Single(row => row.Id == jobId).GetAttributeValue<string>("a365_token");
+        changedWorker.Rows.Single(row => row.LogicalName == "a365_employee")["versionnumber"] = 2L;
+        var changedResult = changedWorker.Send(new Request { command = "autoStep", version = changedAttempt });
+        Check((string)changedResult["status"] == "queued", "Inputs changed while queued require revalidation before completion");
+        count = changedWorker.Rows.Count(row => row.LogicalName == "a365_leavecredittransaction");
+        changedAttempt = changedWorker.Rows.Single(row => row.Id == jobId).GetAttributeValue<string>("a365_token");
+        changedResult = changedWorker.Send(new Request { command = "autoStep", version = changedAttempt });
+        Check((string)changedResult["status"] == "completed" && changedWorker.Rows.Count(row => row.LogicalName == "a365_leavecredittransaction") == count, "Revision recheck completes without posting duplicate credits");
         return checks;
     }
     private sealed class WorkerServices : IServiceProvider, IOrganizationServiceFactory
@@ -366,6 +395,7 @@ public static class PartialPaidLeaveTests
         public bool IsAdmin = true, FailDelete, PageEmployees, PageSources, FailConversion;
         public Guid FailResetEmployee;
         public Guid? WorkerUser;
+        public int CoordinationWrites, LedgerReads;
         public readonly RemoteExecutionContext Context;
         public Fake()
         {
@@ -384,6 +414,7 @@ public static class PartialPaidLeaveTests
         public EntityCollection RetrieveMultiple(QueryBase input)
         {
             var query = (QueryExpression)input;
+            if (query.EntityName == "a365_leavecredittransaction") LedgerReads++;
             if (query.EntityName == "role") return new EntityCollection(IsAdmin && RoleLinks(query.LinkEntities).Any(condition => condition.AttributeName == "systemuserid" && Object.Equals(condition.Values[0], User)) ? new List<Entity> { new Entity("role", Guid.NewGuid()) } : new List<Entity>());
             IEnumerable<Entity> rows = Rows.Where(row => row.LogicalName == query.EntityName);
             foreach (var condition in query.Criteria.Conditions)
@@ -406,8 +437,8 @@ public static class PartialPaidLeaveTests
                 foreach (var condition in RoleLinks(link.LinkEntities)) yield return condition;
             }
         }
-        public Guid Create(Entity row) { if (row.LogicalName == "a365_leavecredittransaction" && row.GetAttributeValue<EntityReference>("a365_employee") != null && row.GetAttributeValue<EntityReference>("a365_employee").Id == FailResetEmployee) throw new InvalidPluginExecutionException("Synthetic reset write failure"); GuardMutation("Create", row); if (row.Id == Guid.Empty) row.Id = Guid.NewGuid(); Rows.Add(row); return row.Id; }
-        public void Update(Entity row) { GuardMutation("Update", row); if (FailConversion && row.LogicalName == "a365_leavecashconversion") throw new InvalidPluginExecutionException("Synthetic conversion reset failure"); var saved = Retrieve(row.LogicalName, row.Id, null); foreach (var field in row.Attributes) saved[field.Key] = field.Value; if (row.LogicalName == "a365_leaveconversionyear") saved["versionnumber"] = saved.GetAttributeValue<long>("versionnumber") + 1; }
+        public Guid Create(Entity row) { if (row.LogicalName == "a365_leavecoordination") CoordinationWrites++; if (row.LogicalName == "a365_leavecredittransaction" && row.GetAttributeValue<EntityReference>("a365_employee") != null && row.GetAttributeValue<EntityReference>("a365_employee").Id == FailResetEmployee) throw new InvalidPluginExecutionException("Synthetic reset write failure"); GuardMutation("Create", row); if (row.Id == Guid.Empty) row.Id = Guid.NewGuid(); Rows.Add(row); return row.Id; }
+        public void Update(Entity row) { if (row.LogicalName == "a365_leavecoordination") CoordinationWrites++; GuardMutation("Update", row); if (FailConversion && row.LogicalName == "a365_leavecashconversion") throw new InvalidPluginExecutionException("Synthetic conversion reset failure"); var saved = Retrieve(row.LogicalName, row.Id, null); foreach (var field in row.Attributes) saved[field.Key] = field.Value; if (row.LogicalName == "a365_leaveconversionyear") saved["versionnumber"] = saved.GetAttributeValue<long>("versionnumber") + 1; }
         public void Delete(string table, Guid id)
         {
             if (table != "a365_leave") throw new Exception("Unexpected delete");

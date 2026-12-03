@@ -42,6 +42,10 @@ export function useCreateEmployee() {
     mutationFn: (values: EmployeeFormValues) => employeeService.create(values),
     onSuccess: async employee => {
       queryClient.invalidateQueries({ queryKey: employeeKeys.lists() })
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["leave", "automatic-credits", "all"] }),
+        queryClient.invalidateQueries({ queryKey: ["leave", "automatic-credits", employee.a365_employeeid] }),
+      ])
       try {
         const result = await employeeLeaveService.sync(employee.a365_employeeid)
         await Promise.all([
@@ -52,7 +56,7 @@ export function useCreateEmployee() {
       } catch (error) {
         // Employee creation already committed. Keep it successful so retrying
         // leave setup never creates a second employee.
-        toast.error("Employee created; leave setup needs retry.", { description: error instanceof Error ? error.message : "Select the employee in Leave Management and use Sync leave credits." })
+        toast.error("Employee created; leave setup needs retry.", { description: error instanceof Error ? error.message : "Reopen Leave Management to retry automatic credits." })
       }
     },
   })
@@ -64,10 +68,14 @@ export function useUpdateEmployee() {
     mutationFn: ({ id, values }: { id: string; values: EmployeeFormValues }) =>
       employeeService.update(id, values),
     onSuccess: async (_data, variables) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["leave", "automatic-credits", "all"] }),
+        queryClient.invalidateQueries({ queryKey: ["leave", "automatic-credits", variables.id] }),
+      ])
       try {
         await employeeLeaveService.sync(variables.id)
       } catch (error) {
-        toast.error("Employee updated; leave setup needs retry.", { description: error instanceof Error ? error.message : "Select the employee in Leave Management and use Sync leave credits." })
+        toast.error("Employee updated; leave setup needs retry.", { description: error instanceof Error ? error.message : "Reopen Leave Management to retry automatic credits." })
       }
       queryClient.invalidateQueries({ queryKey: employeeKeys.lists() })
       queryClient.invalidateQueries({ queryKey: employeeKeys.detail(variables.id) })

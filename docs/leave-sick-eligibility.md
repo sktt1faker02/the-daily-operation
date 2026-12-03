@@ -1,5 +1,10 @@
 # Sick leave by employment type
 
+> December 3 UI update: manual loading is now **Load active employees** inside
+> an unpaid Leave Conversion year. Leave pages synchronize accrual automatically.
+> The old Sync leave credits button is removed. See
+> [current action and verification](leave-conversion-load-active.md).
+
 Owner decision, 2026-11-24: Probationary employees have zero sick-leave
 entitlement, including January 1. Changing Employment Type to Regular grants the
 full five SL for the current year, once. This supersedes unconditional five-SL

@@ -10,3 +10,5 @@ Write-Host "Passed $conversionChecks synthetic conversion server checks. No Data
 
 $syncChecks = [ConversionCommandsTests]::RunBalanceSync()
 Write-Host "Passed $syncChecks conversion balance-link checks. No live data writes."
+$loadChecks = [ConversionCommandsTests]::RunLoadActive()
+Write-Host "Passed $loadChecks active employee loading checks. No live data writes."

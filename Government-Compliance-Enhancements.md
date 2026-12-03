@@ -3,6 +3,26 @@
 Record each delivery with date, outcome, affected files/features, verification and
 remaining limits, following the existing Payroll/Leave/Ledger documentation pattern.
 
+## 2026-12-03 - Make month-copy preview optional
+
+Owner requested direct copying without first viewing or previewing the source
+month. Confirm copy is now available immediately for distinct months. The action
+checks source metadata/revision internally; Preview copy remains an optional
+count/work-limit review. Empty or oversized sources still fail without copying.
+
+Frozen source, destination, revision and operation identity are retained for an
+uncertain retry. Known failures permit fresh validation; stale-source guidance
+offers direct confirmation again. Duplicate submits and input changes are blocked
+while copying, and existing server/receipt/evidence safeguards are preserved.
+
+Changed copy-dialog and its new regression tests, the page copy test, browser
+checks and PLANS.md. Six focused tests and desktop/mobile browser checks pass;
+source lint passes. Full verification is recorded in
+[optional-preview requirements](docs/government-compliance-copy-optional.md).
+Final checks: all 694 tests, source lint, production build and diff checks pass;
+build retains existing large-chunk warnings. Local client change only; no hosted
+publication, backend/schema/security deployment or live copy.
+
 ## 2026-12-03 - Preview Word DOCX attachments inside the app
 
 **Cause/outcome:** Word files were reaching the intentionally unsupported-format

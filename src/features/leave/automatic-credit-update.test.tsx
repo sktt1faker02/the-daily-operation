@@ -20,9 +20,46 @@ function Content() {
 function view(employeeId?: string) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
   const invalidate = vi.spyOn(client, "invalidateQueries")
-  render(<QueryClientProvider client={client}><AutomaticCreditUpdate employeeId={employeeId}><Content /></AutomaticCreditUpdate></QueryClientProvider>)
-  return { client, invalidate }
+  const rendered = render(<QueryClientProvider client={client}><AutomaticCreditUpdate employeeId={employeeId}><Content /></AutomaticCreditUpdate></QueryClientProvider>)
+  return { client, invalidate, ...rendered }
 }
+
+it("reuses a verified result on navigation without a loader or another sync", async () => {
+  vi.mocked(automaticCreditService.personal).mockResolvedValue({ eligible: true })
+  const { client, unmount } = view(employee)
+  expect(await screen.findByText("Updated balances")).toBeVisible()
+  unmount()
+  render(<QueryClientProvider client={client}><AutomaticCreditUpdate employeeId={employee}><Content /></AutomaticCreditUpdate></QueryClientProvider>)
+  expect(screen.getByText("Updated balances")).toBeVisible()
+  expect(screen.queryByText("Updating leave balances")).not.toBeInTheDocument()
+  expect(automaticCreditService.personal).toHaveBeenCalledOnce()
+})
+
+it("rechecks an expired result and never shares it with another employee", async () => {
+  vi.mocked(automaticCreditService.personal).mockResolvedValue({ eligible: true })
+  const { client, unmount } = view(employee)
+  expect(await screen.findByText("Updated balances")).toBeVisible()
+  const key = ["leave", "automatic-credits", employee, creditBusinessDate(), 0]
+  client.setQueryData(key, client.getQueryData(key), { updatedAt: Date.now() - 61_000 })
+  unmount()
+  const next = render(<QueryClientProvider client={client}><AutomaticCreditUpdate employeeId={employee}><Content /></AutomaticCreditUpdate></QueryClientProvider>)
+  await waitFor(() => expect(automaticCreditService.personal).toHaveBeenCalledTimes(2))
+  expect(await screen.findByText("Updated balances")).toBeVisible()
+  next.unmount()
+  const other = "20000000-0000-0000-0000-000000000002"
+  render(<QueryClientProvider client={client}><AutomaticCreditUpdate employeeId={other}><Content /></AutomaticCreditUpdate></QueryClientProvider>)
+  await waitFor(() => expect(automaticCreditService.personal).toHaveBeenLastCalledWith(other))
+})
+
+it("rechecks an explicitly invalidated result even within the reuse window", async () => {
+  vi.mocked(automaticCreditService.personal).mockResolvedValue({ eligible: true })
+  const { client, unmount } = view(employee)
+  expect(await screen.findByText("Updated balances")).toBeVisible()
+  unmount()
+  await client.invalidateQueries({ queryKey: ["leave", "automatic-credits"] })
+  render(<QueryClientProvider client={client}><AutomaticCreditUpdate employeeId={employee}><Content /></AutomaticCreditUpdate></QueryClientProvider>)
+  await waitFor(() => expect(automaticCreditService.personal).toHaveBeenCalledTimes(2))
+})
 
 it("waits for personal posting before reading balances and never requests all employees", async () => {
   let finish!: () => void

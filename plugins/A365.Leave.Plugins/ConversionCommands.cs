@@ -32,6 +32,7 @@ namespace A365.Leave.Plugins
             if (request.command == "conversionYears") return Years(caller);
             if (request.command == "conversionCreate") return Create(request, context, caller);
             if (request.command == "conversionRows") return Rows(request, caller);
+            if (request.command == "conversionLoadActive") return LoadActive(request, context, caller, system);
             if (request.command == "conversionSave") return Save(request, context, caller, system);
             if (request.command == "conversionMarkPaid") return MarkPaid(request, caller, system);
             Rules.Fail("Unknown conversion command."); return null;
@@ -176,6 +177,42 @@ namespace A365.Leave.Plugins
             try { caller.Create(header); foreach (var row in rows) caller.Create(row); }
             catch { Rules.Fail("The transaction could not be created. Its year may already exist; reload the year list and retry. No partial transaction was saved."); }
             return Year(caller.Retrieve(Header, id, new ColumnSet(HeaderColumns)));
+        }
+        private static object LoadActive(Request request, IPluginExecutionContext context, IOrganizationService caller, IOrganizationService system)
+        {
+            var header = ForYear(caller, request.year);
+            if (header.Id.ToString("D") != request.operationId || String.IsNullOrEmpty(request.version)) Rules.Fail("The conversion transaction could not be verified.");
+            if (IsPaid(header)) Rules.Fail("This leave conversion is paid and locked. Employees cannot be loaded.");
+            var rosterQuery = Query("a365_employee", "a365_name", "a365_employmentstatus");
+            rosterQuery.Criteria.AddCondition("a365_employmentstatus", ConditionOperator.Equal, 749910000);
+            var roster = All(caller, rosterQuery);
+            foreach (var employee in roster.OrderBy(row => row.Id)) LeaveCommand.Lock(system, employee.Id);
+            header = ForYear(caller, request.year);
+            if (IsPaid(header)) Rules.Fail("This leave conversion is paid and locked. Employees cannot be loaded.");
+            var existingQuery = Query(Detail, DetailColumns);
+            existingQuery.Criteria.AddCondition("a365_conversionyear", ConditionOperator.Equal, header.Id);
+            var existing = All(caller, existingQuery);
+            if (existing.Any(row => row.GetAttributeValue<EntityReference>("a365_employee") == null || row.GetAttributeValue<int>("a365_year") != request.year) ||
+                existing.GroupBy(row => row.GetAttributeValue<EntityReference>("a365_employee").Id).Any(group => group.Count() > 1)) Rules.Fail("Existing conversion rows need review before loading employees.");
+            var employeeIds = new HashSet<Guid>(existing.Select(row => row.GetAttributeValue<EntityReference>("a365_employee").Id));
+            var missing = roster.Where(row => !employeeIds.Contains(row.Id)).ToList();
+            // Membership is the retry identity: a committed retry adds nothing,
+            // even after later manual edits. Existing rows are never rewritten.
+            if (missing.Count == 0) return new { transaction = Year(header), added = 0 };
+            if (missing.Count > 250) Rules.Fail("Loading more than 250 missing employees requires a larger server job. No employees were loaded.");
+            if (header.GetAttributeValue<long>("versionnumber").ToString(CultureInfo.InvariantCulture) != request.version) Rules.Fail("This conversion changed. Reload the year before loading employees.");
+            var annual = Query(Detail, "a365_employee");
+            annual.Criteria.AddCondition("a365_year", ConditionOperator.Equal, request.year);
+            annual.Criteria.AddCondition("a365_employee", ConditionOperator.In, missing.Select(row => (object)row.Id).ToArray());
+            if (All(caller, annual).Count > 0) Rules.Fail("Existing annual conversion records for missing employees need review before loading.");
+            // Recheck Active status and salary under employee locks, validating
+            // all new rows before taking the optimistic header write gate.
+            var additions = missing.Select(employee => NewRow(Guid.NewGuid(), header, Employee(caller, employee.Id), context.InitiatingUserId)).ToList();
+            var gate = new Entity(Header, header.Id) { RowVersion = request.version };
+            gate["a365_name"] = header.GetAttributeValue<string>("a365_name");
+            caller.Execute(new UpdateRequest { Target = gate, ConcurrencyBehavior = ConcurrencyBehavior.IfRowVersionMatches });
+            foreach (var row in additions) caller.Create(row);
+            return new { transaction = Year(caller.Retrieve(Header, header.Id, new ColumnSet(HeaderColumns))), added = additions.Count };
         }
         private static object Rows(Request request, IOrganizationService caller)
         {

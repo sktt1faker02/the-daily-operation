@@ -6,7 +6,7 @@ using System.Web.Script.Serialization;
 using Microsoft.Xrm.Sdk;
 using Microsoft.Xrm.Sdk.Query;
 
-[assembly: System.Reflection.AssemblyVersion("1.0.3.15")]
+[assembly: System.Reflection.AssemblyVersion("1.0.3.17")]
 
 namespace A365.Leave.Plugins
 {
@@ -164,7 +164,7 @@ namespace A365.Leave.Plugins
             // worker, then bind it to the saved requesting admin in AutomaticAll.
             var creditActor = request.command == "autoStep" || request.command == "autoFail" ? context.UserId : context.InitiatingUserId;
             RequireAdmin(system, creditActor);
-            if (request.command == "conversionYears" || request.command == "conversionRows" || request.command == "conversionCreate" || request.command == "conversionSave" || request.command == "conversionMarkPaid")
+            if (request.command == "conversionYears" || request.command == "conversionRows" || request.command == "conversionLoadActive" || request.command == "conversionCreate" || request.command == "conversionSave" || request.command == "conversionMarkPaid")
             {
                 context.OutputParameters["Response"] = Json.Serialize(ConversionCommands.Execute(request, context, caller, system));
                 return;
@@ -533,6 +533,16 @@ namespace A365.Leave.Plugins
                             bool coordination = context.PrimaryEntityName == "a365_leavecoordination" && createOrUpdate;
                             if (sourceDelete || ledgerWrite || coordination) return;
                             Rules.Fail("Leave deletion cannot modify these records.");
+                        }
+                        if (request != null && request.command == "conversionLoadActive")
+                        {
+                            bool create = context.MessageName == "Create" || context.MessageName == "CreateMultiple";
+                            bool update = context.MessageName == "Update" || context.MessageName == "UpdateMultiple";
+                            bool add = context.PrimaryEntityName == "a365_leavecashconversion" && create;
+                            bool headerGate = context.PrimaryEntityName == "a365_leaveconversionyear" && update;
+                            bool coordination = context.PrimaryEntityName == "a365_leavecoordination" && (create || update);
+                            if (add || headerGate || coordination) return;
+                            Rules.Fail("Loading employees cannot modify existing conversion rows or credits.");
                         }
                         if (request != null && (conversion ? request.command == "conversionCreate" || request.command == "conversionSave" || (request.command == "conversionMarkPaid" && (context.MessageName == "Update" || context.MessageName == "UpdateMultiple" || (context.PrimaryEntityName == "a365_leaveconversionyear" && context.MessageName == "SetState"))) : request.command == "issue" || request.command == "prepareEmail" || request.command == "completeEmail" || ((request.command == "conversionSave" || request.command == "conversionMarkPaid") && context.PrimaryEntityName == "a365_leavecoordination" && (context.MessageName == "Create" || context.MessageName == "CreateMultiple" || context.MessageName == "Update" || context.MessageName == "UpdateMultiple")))) return;
                         Rules.Fail("This Leave command cannot modify these records.");

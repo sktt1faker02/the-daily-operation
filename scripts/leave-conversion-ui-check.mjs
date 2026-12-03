@@ -10,7 +10,7 @@ async function scenario({ employee = false, width = 1280, empty = false } = {}) 
   const context = await browser.newContext({ viewport: { width, height: 900 } })
   const page = await context.newPage()
   const errors = []; page.on("pageerror", error => errors.push(error.message))
-  const state = { years: [], rows: new Map(), requests: [], failSave: false, failRead: false }
+  const state = { years: [], rows: new Map(), requests: [], failSave: false, failRead: false, failLoad: false }
   await page.exposeFunction("conversionTestCommand", async raw => {
     const request = JSON.parse(raw); state.requests.push(request)
     if (state.failRead) throw new Error("PRIVATE PLATFORM ERROR")
@@ -26,6 +26,14 @@ async function scenario({ employee = false, width = 1280, empty = false } = {}) 
     } else if (request.command === "conversionRows") {
       const rows = state.rows.get(request.year) ?? []
       result = { transaction: state.years.find(y => y.year === request.year), rows: request.cursor ? rows.slice(20) : rows.slice(0, 20), ...(!request.cursor && rows.length > 20 ? { next: "second" } : {}) }
+    } else if (request.command === "conversionLoadActive") {
+      if(state.failLoad){state.failLoad=false;throw new Error("PRIVATE LOAD FAILURE")}
+      await new Promise(resolve=>setTimeout(resolve,300))
+      const transaction=state.years.find(y=>y.year===request.year), rows=state.rows.get(request.year)
+      if(transaction.paid)throw new Error("LEAVE: This conversion is paid and locked.")
+      const added=rows.some(row=>row.employeeName==="Loaded Employee")?0:1
+      if(added){rows.push({id:"20000000-0000-0000-0000-000000000099",employeeId:"30000000-0000-0000-0000-000000000099",employeeName:"Loaded Employee",employeeNumber:"EMP-99",dailyRate:1000,availableVL:10,days:5,amount:5000});transaction.version=String(Number(transaction.version)+1)}
+      result={transaction,added}
     } else if (request.command === "conversionSave") {
       if (state.failSave) { state.failSave = false; throw new Error("PRIVATE PLATFORM ERROR") }
       for (const change of request.changes) {
@@ -136,5 +144,26 @@ try {
   assert(await run.page.getByRole("button", { name: "Save", exact: true }).isDisabled())
   assert(await run.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
   checks++; await run.context.close()
+  for(const width of [1280,390]) {
+    run=await scenario({width,empty:true});await create(run)
+    const trigger=run.page.getByRole("button",{name:"Load active employees",exact:true})
+    await trigger.click()
+    let dialog=run.page.getByRole("dialog",{name:"Load active employees?"})
+    await dialog.getByRole("button",{name:"Cancel",exact:true}).click()
+    assert.equal(run.state.requests.filter(r=>r.command==="conversionLoadActive").length,0)
+    run.state.failLoad=true;await trigger.click()
+    dialog=run.page.getByRole("dialog",{name:"Load active employees?"})
+    await dialog.getByRole("button",{name:"Load active employees",exact:true}).click()
+    await dialog.getByRole("alert").waitFor()
+    assert.equal(await run.page.getByText("PRIVATE LOAD FAILURE").count(),0)
+    await dialog.getByRole("button",{name:"Load active employees",exact:true}).click()
+    await run.page.getByRole("cell",{name:/^Loaded Employee/}).waitFor()
+    await trigger.click();dialog=run.page.getByRole("dialog",{name:"Load active employees?"})
+    await dialog.getByRole("button",{name:"Load active employees",exact:true}).click()
+    await dialog.waitFor({state:"hidden"})
+    assert.equal(run.state.rows.get(2026).length,1)
+    assert(await run.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+    assert.deepEqual(run.errors,[]);checks++;await run.context.close()
+  }
   console.log(`Passed ${checks} Leave Conversion browser checks with synthetic data. No Dataverse writes.`)
 } finally { await browser.close() }

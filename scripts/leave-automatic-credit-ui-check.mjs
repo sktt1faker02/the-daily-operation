@@ -60,6 +60,8 @@ try {
     await run.page.getByRole("button", { name: "Retry leave update" }).click()
     await run.page.getByRole("region", { name: "Leave balances" }).getByText("4", { exact: false }).first().waitFor()
     assert.equal(run.requests.filter(request => request.command === "autoPersonal").length, 2)
+    assert.equal(await run.page.getByRole("button",{name:"Sync leave credits"}).count(),0)
+    assert.equal(await run.page.getByText(/Based on all .* recorded movements/).count(),0)
     assert.ok(run.requests.every(request => request.employeeId === employeeId))
     assert.deepEqual(run.errors, []); checks++; await run.context.close()
     run = await scenario({ admin: true, width })

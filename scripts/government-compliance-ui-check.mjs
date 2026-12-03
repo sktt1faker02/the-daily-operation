@@ -143,8 +143,13 @@ try {
     assert.equal(await table.getByRole('button',{name:'Open',exact:true}).count(),0)
     assert.equal(await table.locator('input[type="file"]').count(),0)
     await page.getByRole("button", { name: "Copy month", exact: true }).click()
-    await page.getByRole("dialog").getByRole("button", { name: "Preview copy", exact: true }).click()
-    await page.getByRole("dialog").getByText(/1 items and 0 evidence references/).waitFor()
+    assert.equal(await page.getByRole("dialog").getByRole("button", { name: "Confirm copy", exact: true }).isEnabled(), true)
+    if(width < 1000) {
+      await page.getByRole("dialog").getByRole("button", { name: "Preview copy", exact: true }).click()
+      await page.getByRole("dialog").getByText(/1 items and 0 evidence references/).waitFor()
+    } else {
+      assert.equal(await page.evaluate(() => window.__gc.calls.filter(call => call.command === "complianceCopyPreview").length), 0)
+    }
     assert.equal(await page.evaluate(() => window.__gc.calls.filter(call => call.command === "complianceCopy").length), 0)
     await page.getByRole("dialog").getByRole("button", { name: "Confirm copy", exact: true }).click()
     await page.getByRole("dialog").waitFor({ state: "hidden" })

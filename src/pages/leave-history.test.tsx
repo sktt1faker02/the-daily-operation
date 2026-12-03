@@ -131,7 +131,7 @@ describe("personal Leave History", () => {
     await user.type(screen.getByRole("searchbox", { name: "Search record name" }), "Absent")
     await user.click(screen.getByRole("button", { name: "Apply filters" }))
     expect(await screen.findByText(/No leave records match these filters/)).toBeVisible()
-    expect(screen.getByText(/No recorded credit movements/)).toBeVisible()
+    expect(screen.queryByText(/recorded movements|No recorded credit movements/)).not.toBeInTheDocument()
   })
   it("shows retryable read errors rather than zero balances", async () => {
     vi.mocked(A365_LeaveCommandService.a365_LeaveCommand).mockResolvedValue({ success: false, data: {}, error: { message: "PRIVATE ERROR" } })

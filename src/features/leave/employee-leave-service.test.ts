@@ -14,7 +14,7 @@ it("uses the existing API with employee/year and verifies saved credits", async 
 })
 it.each([{ ...data, employeeId: "other" }, { ...data, year: 2027 }, { ...data, VL: null }, { ...data, conversionAdded: undefined }])("rejects unconfirmed outcomes", async value => {
   vi.mocked(A365_LeaveCommandService.a365_LeaveCommand).mockResolvedValue(success(value))
-  await expect(employeeLeaveService.sync(id, 2026)).rejects.toThrow("Retry Sync leave credits")
+    await expect(employeeLeaveService.sync(id, 2026)).rejects.toThrow("Reopen Leave Management")
 })
 it("explains an undeployed server update and hides raw backend details", async () => {
   vi.mocked(A365_LeaveCommandService.a365_LeaveCommand).mockRejectedValueOnce(new Error("LEAVE: Unknown Leave command."))

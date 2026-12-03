@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 using System.Web.Script.Serialization;
 using Microsoft.Xrm.Sdk;
 using Microsoft.Xrm.Sdk.Query;
@@ -23,12 +25,68 @@ namespace A365.Leave.Plugins
             public int processed { get; set; }
             public string cookie { get; set; }
             public string requestedBy { get; set; }
+            public string revision { get; set; }
+        }
+
+        private static readonly string[] CreditInputColumns = { "a365_employeeid", "a365_employmentstatus", "a365_employmenttype", "a365_datehired", "a365_enddate", "versionnumber" };
+        private static List<Entity> CreditPages(IOrganizationService system, QueryExpression query)
+        {
+            query.PageInfo = new PagingInfo { Count = 5000, PageNumber = 1 };
+            query.AddOrder(query.EntityName + "id", OrderType.Ascending);
+            var rows = new List<Entity>(); var cookies = new HashSet<string>();
+            while (true) {
+                var page = system.RetrieveMultiple(query); rows.AddRange(page.Entities);
+                if (!page.MoreRecords) return rows;
+                if (String.IsNullOrEmpty(page.PagingCookie) || !cookies.Add(page.PagingCookie) || ++query.PageInfo.PageNumber > 1000) Rules.Fail("Complete accrual inputs could not be verified.");
+                query.PageInfo.PagingCookie = page.PagingCookie;
+            }
+        }
+        private static string CreditRevision(IEnumerable<Entity> employees, Entity policy)
+        {
+            var value = new StringBuilder("accrual-check-v1|").Append(Rules.Iso(DateTime.UtcNow.AddHours(8).Date)).Append('|')
+                .Append(policy == null ? "missing-policy" : policy.GetAttributeValue<string>("a365_policyjson"));
+            foreach (var employee in employees.OrderBy(row => row.Id)) {
+                value.Append('|').Append(employee.Id).Append('|').Append(employee.GetAttributeValue<long>("versionnumber"))
+                    .Append('|').Append(Choice(employee, "a365_employmentstatus")).Append('|').Append(Choice(employee, "a365_employmenttype"))
+                    .Append('|').Append(employee.GetAttributeValue<DateTime>("a365_datehired").ToString("o", CultureInfo.InvariantCulture))
+                    .Append('|').Append(employee.GetAttributeValue<DateTime>("a365_enddate").ToString("o", CultureInfo.InvariantCulture));
+            }
+            using (var sha = SHA256.Create()) return BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(value.ToString()))).Replace("-", "").ToLowerInvariant();
+        }
+        private object SyncAutomaticCredits(Guid employeeId, IOrganizationService system, Entity policy)
+        {
+            var employee = system.Retrieve("a365_employee", employeeId, new ColumnSet(CreditInputColumns));
+            var revision = CreditRevision(new[] { employee }, policy).Substring(0, 32);
+            var checkpoint = Find(system, "a365_leavecoordination", "a365_leavecoordinationid", employeeId);
+            var token = checkpoint == null ? null : checkpoint.GetAttributeValue<string>("a365_token");
+            if (token == "AC1:" + revision || token == "AC0:" + revision) {
+                bool eligible = token.StartsWith("AC1:", StringComparison.Ordinal);
+                var rows = new List<Entity>();
+                if (eligible) {
+                    var query = new QueryExpression(Ledger) { ColumnSet = new ColumnSet("a365_creditpool", "a365_days") };
+                    query.Criteria.AddCondition("a365_employee", ConditionOperator.Equal, employeeId);
+                    query.Criteria.AddCondition("a365_creditperiod", ConditionOperator.Equal, Rules.Iso(Rules.Period(DateTime.UtcNow.AddHours(8).Date)));
+                    rows = CreditPages(system, query);
+                    if (rows.Any(row => !row.Contains("a365_days") || row.GetAttributeValue<decimal>("a365_days") != Math.Round(row.GetAttributeValue<decimal>("a365_days"), 2) || (Choice(row, "a365_creditpool") != 749910000 && Choice(row, "a365_creditpool") != 749910001))) Rules.Fail("Current credit history could not be verified.");
+                }
+                return new { employeeId = employeeId.ToString("D"), year = DateTime.UtcNow.AddHours(8).Year, eligible = eligible,
+                    VL = rows.Where(row => Choice(row, "a365_creditpool") == 749910000).Sum(row => row.GetAttributeValue<decimal>("a365_days")),
+                    SL = rows.Where(row => Choice(row, "a365_creditpool") == 749910001).Sum(row => row.GetAttributeValue<decimal>("a365_days")) };
+            }
+            var result = SyncCredits(employeeId, system, system, loadedPolicy: policy);
+            var verified = Json.Deserialize<Dictionary<string, object>>(Json.Serialize(result));
+            var marker = new Entity("a365_leavecoordination", employeeId);
+            // 36-character technical fingerprint only. Any normal employee
+            // financial lock replaces this token, invalidating the checkpoint.
+            marker["a365_token"] = ((bool)verified["eligible"] ? "AC1:" : "AC0:") + revision;
+            system.Update(marker);
+            return result;
         }
 
         private object AutomaticPersonal(Request request, IPluginExecutionContext context, IOrganizationService system)
         {
             var employee = PersonalLeaveReads.ResolveEmployee(request, context.InitiatingUserId, system);
-            return SyncCredits(employee.Id, system, system);
+            return SyncAutomaticCredits(employee.Id, system, Find(system, "a365_leavepolicy", "a365_name", "active"));
         }
 
         private object AutomaticAll(Request request, IOrganizationService system, Guid actor)
@@ -40,9 +98,11 @@ namespace A365.Leave.Plugins
                 Lock(system, CreditJobMutex);
                 var existing = Find(system, "a365_leavecoordination", "a365_leavecoordinationid", CreditJob);
                 var progress = existing == null ? null : CreditState(existing);
-                if (progress == null || progress.day != Rules.Iso(today) || progress.status == "completed")
+                var policy = Find(system, "a365_leavepolicy", "a365_name", "active");
+                var revision = CreditRevision(CreditPages(system, new QueryExpression("a365_employee") { ColumnSet = new ColumnSet(CreditInputColumns) }), policy);
+                if (progress == null || progress.day != Rules.Iso(today) || progress.revision != revision)
                 {
-                    progress = new CreditProgress { day = Rules.Iso(today), status = "queued", page = 1, requestedBy = actor.ToString("D") };
+                    progress = new CreditProgress { day = Rules.Iso(today), status = "queued", page = 1, requestedBy = actor.ToString("D"), revision = revision };
                     SaveCreditJob(system, existing, progress, true);
                 }
                 else if (request.command == "autoRetry" && progress.status != "completed")
@@ -79,7 +139,8 @@ namespace A365.Leave.Plugins
             // after each employee lock, rather than filtering mutable status here.
             query.AddOrder("a365_employeeid", OrderType.Ascending);
             var page = system.RetrieveMultiple(query);
-            foreach (var employee in page.Entities) SyncCredits(employee.Id, system, system);
+            var batchPolicy = Find(system, "a365_leavepolicy", "a365_name", "active");
+            foreach (var employee in page.Entities) SyncAutomaticCredits(employee.Id, system, batchPolicy);
             state.processed += page.Entities.Count;
             state.status = page.MoreRecords ? "queued" : "completed";
             if (page.MoreRecords)
@@ -87,6 +148,18 @@ namespace A365.Leave.Plugins
                 if (String.IsNullOrEmpty(page.PagingCookie)) Rules.Fail("Employee paging could not be verified. No partial page was committed.");
                 state.page++;
                 state.cookie = page.PagingCookie;
+            }
+            else
+            {
+                // A job queued before an eligibility/policy edit must not be
+                // marked current using its old input snapshot.
+                var currentPolicy = Find(system, "a365_leavepolicy", "a365_name", "active");
+                var currentRevision = CreditRevision(CreditPages(system, new QueryExpression("a365_employee") { ColumnSet = new ColumnSet(CreditInputColumns) }), currentPolicy);
+                if (state.revision != currentRevision) {
+                    state.revision = currentRevision; state.status = "queued"; state.page = 1; state.processed = 0; state.cookie = null;
+                    SaveCreditJob(system, work, state, true);
+                    return state;
+                }
             }
             SaveCreditJob(system, work, state, page.MoreRecords);
             return state;

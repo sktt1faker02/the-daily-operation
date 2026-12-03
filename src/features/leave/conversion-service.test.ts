@@ -5,6 +5,21 @@ import { ConversionError, conversionService } from "./conversion-service"
 vi.mock("@/generated/services/A365_LeaveCommandService", () => ({ A365_LeaveCommandService: { a365_LeaveCommand: vi.fn() } }))
 beforeEach(() => vi.resetAllMocks())
 
+it("loads active employees only into the verified unpaid year and validates the result", async () => {
+  const value = { id: "10000000-0000-0000-0000-000000000001", year: 2026, version: "1", paid: false }
+  const result = { transaction: { ...value, version: "2" }, added: 3 }
+  vi.mocked(A365_LeaveCommandService.a365_LeaveCommand).mockResolvedValue({ success: true, data: { Response: JSON.stringify(result) } })
+  expect(await conversionService.loadActive(value)).toEqual(result)
+  expect(A365_LeaveCommandService.a365_LeaveCommand).toHaveBeenCalledWith(JSON.stringify({ command: "conversionLoadActive", year: 2026, operationId: value.id, version: "1" }))
+  for (const invalid of [{ ...result, added: -1 }, { ...result, transaction: { ...value, paid: true } }, { ...result, transaction: { ...value, year: 2027 } }]) {
+    vi.mocked(A365_LeaveCommandService.a365_LeaveCommand).mockResolvedValue({ success: true, data: { Response: JSON.stringify(invalid) } })
+    await expect(conversionService.loadActive(value)).rejects.toMatchObject({ uncertain: true })
+  }
+  vi.mocked(A365_LeaveCommandService.a365_LeaveCommand).mockClear()
+  await expect(conversionService.loadActive({ ...value, paid: true })).rejects.toMatchObject({ uncertain: false })
+  expect(A365_LeaveCommandService.a365_LeaveCommand).not.toHaveBeenCalled()
+})
+
 describe("Leave Conversion server compatibility", () => {
   it("marks only the verified year paid through the existing generated action", async () => {
     const year = { id: "10000000-0000-0000-0000-000000000001", year: 2026, version: "1", paid: false }

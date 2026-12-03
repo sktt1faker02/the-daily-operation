@@ -130,7 +130,7 @@ describe("Government Compliance page", () => {
     expect(complianceService.list).toHaveBeenLastCalledWith({ year: "2026", month: "12" }, undefined, "SSS")
     expect(screen.getByRole("button", { name: "Previous" })).toBeDisabled()
   })
-  it("requires copy preview, shows empty sources and confirms count before writing", async () => {
+  it("supports optional copy preview, shows empty sources and confirms count before writing", async () => {
     vi.mocked(complianceService.preview).mockResolvedValueOnce({ count: 0, evidenceCount: 0, supported: true, workLimit: 200, revision: "r" }).mockResolvedValue({ count: 1, evidenceCount: 4, supported: true, workLimit: 200, revision: "r" }); const user = userEvent.setup(); mount(); await user.click(await screen.findByRole("button", { name: "Copy month" })); await user.click(screen.getByRole("button", { name: "Preview copy" })); expect(await screen.findByText(/source month is empty/)).toBeVisible(); expect(screen.getByRole("button", { name: "Confirm copy" })).toBeDisabled(); await user.click(screen.getByRole("button", { name: "Preview copy" })); expect(await screen.findByText(/1 items and 4 evidence/)).toBeVisible(); expect(complianceService.copy).not.toHaveBeenCalled(); await user.click(screen.getByRole("button", { name: "Confirm copy" })); await waitFor(() => expect(complianceService.copy).toHaveBeenCalled())
   })
 })

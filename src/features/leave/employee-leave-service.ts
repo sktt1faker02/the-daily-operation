@@ -31,8 +31,8 @@ export const employeeLeaveService = {
       const message = error && typeof error === "object" && "message" in error ? String(error.message) : ""
       const safe = /LEAVE: ([^"\\\r\n]+)/.exec(message)?.[1]
       throw new Error(safe?.startsWith("Unknown Leave command.")
-        ? "The employee leave setup server update is required. Deploy the updated Leave plugin, then retry Sync leave credits."
-        : safe ?? "Leave setup could not be confirmed. Retry Sync leave credits for this employee; do not create another employee.")
+        ? "The employee leave setup server update is required. Deploy the updated Leave plugin, then reopen Leave Management."
+        : safe ?? "Leave setup could not be confirmed. Reopen Leave Management to retry automatic credits; do not create another employee. Use Load active employees in Leave Conversion if their conversion row is missing.")
     }
   },
 }

@@ -6,6 +6,69 @@ planning; keep dated implementation history here.
 
 ## Change Log
 
+### 2026-12-03 - Reuse verified accruals and repair conversion-load pipelines
+
+Implemented owner-approved performance improvements and the screenshot's load
+failure. Admin sync now fingerprints the Manila day, employee eligibility inputs/
+versions and policy, retaining a completed job while those inputs remain current.
+Personal/worker checks use the existing 36-character coordination token as an
+opaque fingerprint, invalidated by normal financial locks. Cached responses read
+actual scoped balances; no business balance is stored in the checkpoint. Worker
+pages share policy reads and recheck inputs before completing a queued revision.
+
+Navigation reuses verified per-scope query results for one minute. Employee
+create/update invalidates the relevant personal and admin verification queries.
+Pending/failed/expired checks retain loading, retry and balance-action gating.
+
+Conversion loading now allows paired Create/CreateMultiple and Update/UpdateMultiple
+events only for its existing allowed write scopes. The synthetic conversion data
+client now invokes the real guard for both pipelines, retaining rejection of
+existing detail updates and credit writes. The former tests missed that pairing.
+
+Signed backend `1.0.3.17` is deployed to the confirmed Dev environment and matches
+its tested DLL hash. Live accrual processing completed for eight employees; an
+unchanged repeat returned completed in 480 ms without another queue attempt.
+The owner's repeated personal check took 312 ms, with the same balances and no
+checkpoint write. These are observed API checks, not guaranteed page-load times.
+
+Retried the owner's failed 2026 load: one missing Active employee was added,
+the six existing rows remained unchanged and the year stayed unpaid. Repeating
+the original request added zero rows. No payment or historical reclassification
+was performed. Client reuse changes remain local; no hosted app publication.
+
+All 688 app tests, 533 server checks, five browser scenarios, source lint,
+production build and diff checks pass. Build retains existing large-chunk warnings.
+Verification and limits: [sync performance](docs/leave-sync-performance.md) and
+[deployment evidence](docs/leave-sync-performance-deployment.json).
+
+### 2026-12-03 - Move employee loading into Leave Conversion
+
+Owner requested **Load active employees** in Leave Conversion and removal of
+**Sync leave credits** plus the recorded-movement text from balance cards.
+Implemented a confirmation action inside each saved unpaid conversion year,
+with loading/retry states and edit/payment guards. Removed the obsolete sync
+component and updated setup failure guidance to the current navigation.
+
+Added `conversionLoadActive` to the existing Leave API. It reads the paged Active
+roster, adds missing rows using existing defaults/rate validation, retains existing
+limits/rates/paid history, serializes with employee locks and header row-version
+concurrency, and treats committed retries as membership no-ops. It rejects paid
+years, stale writes, ambiguous/legacy annual rows and oversized loads before new
+conversion writes. No schema, roles, accrual or payment rules changed.
+
+Signed Leave backend `1.0.3.16` is deployed to the previously confirmed Dev
+environment; the downloaded DLL matches the tested hash. A validation-only probe
+recognizes the new command, and the existing year read succeeds. No real employee
+load, financial record change, payment or hosted UI publication was performed.
+The new UI remains local. See [requirements/checks](docs/leave-conversion-load-active.md)
+and [backend evidence](docs/leave-conversion-load-deployment.json).
+
+Verification: all 685 app tests across 63 files, 523 synthetic server checks,
+14 conversion browser checks and three balance-card removal scenarios pass;
+source lint, production build and diff checks pass (generated artifacts/work
+directories excluded from lint). Build retains existing large-chunk warnings.
+Live verification limits are recorded in the linked checklist.
+
 ### 2026-12-03 - Fix Refresh preview for mixed SL eligibility
 
 Read-only Dev reconciliation found that Refresh correctly returns zero SL

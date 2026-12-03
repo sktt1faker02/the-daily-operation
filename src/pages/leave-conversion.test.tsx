@@ -9,7 +9,7 @@ import type { ConversionPage } from "@/features/leave/conversion-types"
 
 const access = vi.hoisted(() => ({ isAdmin: true, roleSettled: true, roleError: false }))
 vi.mock("@/features/payroll/hooks/use-access-profile", () => ({ useAccessProfile: () => access }))
-vi.mock("@/features/leave/conversion-service", async original => ({ ...await original<typeof import("@/features/leave/conversion-service")>(), conversionService: { years: vi.fn(), create: vi.fn(), rows: vi.fn(), save: vi.fn(), markPaid: vi.fn() } }))
+vi.mock("@/features/leave/conversion-service", async original => ({ ...await original<typeof import("@/features/leave/conversion-service")>(), conversionService: { years: vi.fn(), create: vi.fn(), rows: vi.fn(), save: vi.fn(), markPaid: vi.fn(), loadActive: vi.fn() } }))
 const transaction = { id: "10000000-0000-0000-0000-000000000001", year: 2026, version: "1", paid: false }
 const row = { id: "20000000-0000-0000-0000-000000000002", employeeId: "30000000-0000-0000-0000-000000000003", employeeName: "Test Employee", employeeNumber: "EMP-01", dailyRate: 2272.73, availableVL: 10, days: 5, amount: 11363.65 }
 const page: ConversionPage = { transaction, rows: [row] }
@@ -42,6 +42,52 @@ async function edit() {
   return user
 }
 describe("Leave Conversion", () => {
+  it("confirms loading active employees, cancels without writes and refreshes the saved year", async () => {
+    vi.mocked(conversionService.loadActive).mockResolvedValue({ transaction: { ...transaction, version: "2" }, added: 1 })
+    renderPage()
+    await userEvent.click(await screen.findByRole("button", { name: "Load active employees" }))
+    let dialog = await screen.findByRole("dialog", { name: "Load active employees?" })
+    expect(dialog).toHaveTextContent("Existing rows, chosen limits and saved rates are kept")
+    expect(conversionService.loadActive).not.toHaveBeenCalled()
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }))
+    expect(conversionService.loadActive).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole("button", { name: "Load active employees" }))
+    dialog = await screen.findByRole("dialog", { name: "Load active employees?" })
+    await userEvent.click(within(dialog).getByRole("button", { name: "Load active employees" }))
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument())
+    expect(conversionService.loadActive).toHaveBeenCalledExactlyOnceWith(transaction)
+    expect(vi.mocked(conversionService.rows).mock.calls.length).toBeGreaterThan(1)
+  })
+  it("retains a failed load for retry and blocks duplicate submissions while loading", async () => {
+    let finish!: (result: { transaction: typeof transaction; added: number }) => void
+    vi.mocked(conversionService.loadActive).mockRejectedValueOnce(new Error("Retry loading active employees.")).mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+    renderPage()
+    await userEvent.click(await screen.findByRole("button", { name: "Load active employees" }))
+    const dialog = await screen.findByRole("dialog")
+    await userEvent.click(within(dialog).getByRole("button", { name: "Load active employees" }))
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("Retry loading")
+    await userEvent.click(within(dialog).getByRole("button", { name: "Load active employees" }))
+    expect(within(dialog).getByRole("button", { name: /Loading employees/ })).toBeDisabled()
+    expect(within(dialog).getByRole("button", { name: "Cancel" })).toBeDisabled()
+    await userEvent.keyboard("{Escape}")
+    expect(dialog).toBeVisible()
+    expect(screen.getByText("Mark as paid", {selector:"button"})).toBeDisabled()
+    finish({ transaction, added: 0 })
+    await waitFor(() => expect(dialog).not.toBeInTheDocument())
+    expect(conversionService.loadActive).toHaveBeenCalledTimes(2)
+  })
+  it("blocks loading while editing", async () => {
+    renderPage()
+    const user = await edit()
+    expect(screen.getByRole("button", { name: "Load active employees" })).toBeDisabled()
+    await user.click(screen.getByRole("button", { name: "Cancel" }))
+  })
+  it("hides active employee loading on paid years", async () => {
+    vi.mocked(conversionService.rows).mockResolvedValue({ ...page, transaction: { ...transaction, paid: true } })
+    renderPage()
+    expect(await screen.findByRole("button", { name: "Paid (locked)" })).toBeDisabled()
+    expect(screen.queryByRole("button", { name: "Load active employees" })).not.toBeInTheDocument()
+  })
   it("confirms marking the whole year paid and locks editing after success", async () => {
     const paidTransaction = { ...transaction, paid: true, version: "2" }
     vi.mocked(conversionService.markPaid).mockImplementation(async () => {

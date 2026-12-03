@@ -6,6 +6,7 @@ export class ConversionError extends Error {
   readonly uncertain: boolean
   constructor(message: string, uncertain: boolean) { super(message); this.name = "ConversionError"; this.uncertain = uncertain }
 }
+export interface ConversionLoadResult { transaction: ConversionYear; added: number }
 
 function object(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Unconfirmed conversion response")
@@ -64,5 +65,12 @@ export const conversionService = {
     const result = transaction(await command({ command: "conversionMarkPaid", year: value.year, operationId: value.id, version: value.version }))
     if (result.paid !== true) throw new ConversionError("Payment status could not be confirmed. Retry marking this year as paid.", true)
     return result
+  },
+  async loadActive(value: ConversionYear): Promise<ConversionLoadResult> {
+    if (value.paid !== false) throw new ConversionError("Only a verified unpaid conversion year can load employees.", false)
+    const result = await command({ command: "conversionLoadActive", year: value.year, operationId: value.id, version: value.version })
+    const saved = transaction(result.transaction)
+    if (saved.id !== value.id || saved.year !== value.year || saved.paid !== false || !Number.isSafeInteger(result.added) || Number(result.added) < 0 || Number(result.added) > 250) throw new ConversionError("Employee loading could not be confirmed. Retry loading; existing employees will be kept.", true)
+    return { transaction: saved, added: Number(result.added) }
   },
 }

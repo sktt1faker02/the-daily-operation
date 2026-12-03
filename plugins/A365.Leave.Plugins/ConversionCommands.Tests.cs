@@ -22,9 +22,20 @@ public static class ConversionCommandsTests
         public bool Admin = true, Conflict, FailDetail;
         private readonly Dictionary<Guid, Entity> Coordination = new Dictionary<Guid, Entity>();
         private long version = 1;
+        private sealed class GuardServices : IServiceProvider {
+            private readonly RemoteExecutionContext context;
+            public GuardServices(RemoteExecutionContext value) { context = value; }
+            public object GetService(Type type) { return type == typeof(IPluginExecutionContext) ? context : null; }
+        }
+        private void Guard(string message, Entity row) {
+            if (Context == null) return;
+            foreach (var pipelineMessage in new[] {message, message + "Multiple"})
+                new ProtectLeaveWrites().Execute(new GuardServices(new RemoteExecutionContext {MessageName=pipelineMessage, PrimaryEntityName=row.LogicalName, PrimaryEntityId=row.Id, IsInTransaction=true, ParentContext=Context}));
+        }
         public object GetService(Type type) { return type == typeof(IPluginExecutionContext) ? (object)Context : type == typeof(IOrganizationServiceFactory) ? this : null; }
         public IOrganizationService CreateOrganizationService(Guid? id) { return this; }
         public Guid Create(Entity row) {
+            Guard("Create", row);
             if (row.LogicalName == "a365_leavecoordination") { Coordination[row.Id] = Copy(row); return row.Id; }
             if (row.LogicalName != Header && row.LogicalName != Detail) throw new Exception("Unexpected financial write: " + row.LogicalName);
             if (FailDetail && row.LogicalName == Detail) throw new InvalidPluginExecutionException("Synthetic database failure");
@@ -34,6 +45,7 @@ public static class ConversionCommandsTests
             result["versionnumber"] = version++; Store[result.Id] = result; Writes.Add("Create:" + row.LogicalName); return result.Id;
         }
         public void Update(Entity row) {
+            Guard("Update", row);
             if (row.LogicalName == "a365_leavecoordination") { foreach (var a in row.Attributes) Coordination[row.Id][a.Key] = a.Value; return; }
             if (row.LogicalName != Header && row.LogicalName != Detail) throw new Exception("Unexpected write");
             var result = Store[row.Id]; foreach (var a in row.Attributes) result[a.Key] = a.Value;
@@ -224,6 +236,54 @@ public static class ConversionCommandsTests
         row["a365_employee"] = new EntityReference("a365_employee", employee);
         row["a365_year"] = year; row["a365_creditpool"] = new OptionSetValue(pool); row["a365_days"] = days;
         fake.Store[row.Id] = row;
+    }
+    public static int RunLoadActive()
+    {
+        checks = 0;
+        var fake = Seed(); int year = DateTime.UtcNow.AddHours(8).Year;
+        string operation = Guid.NewGuid().ToString("D");
+        var header = Run(fake, new { command = "conversionCreate", year = year, operationId = operation });
+        var oldRow = fake.Store.Values.First(row => row.LogicalName == Detail);
+        oldRow["a365_days"] = 3m;
+        var person = new Entity("a365_employee", Guid.NewGuid()); person["a365_name"] = "New active employee";
+        person["a365_employmentstatus"] = new OptionSetValue(749910000); person["a365_basicmonthlysalary"] = new Money(22000m); fake.Store[person.Id] = person;
+        var request = new { command = "conversionLoadActive", year = year, operationId = operation, version = (string)header["version"] };
+        var result = Run(fake, request);
+        Check(Convert.ToInt32(result["added"]) == 1, "loads only missing active employees across paged roster");
+        Check(fake.Store.Values.Count(row => row.LogicalName == Detail) == 4, "inactive roster members are not loaded");
+        Check(oldRow.GetAttributeValue<decimal>("a365_days") == 3m, "existing manual limits are retained");
+        int writes = fake.Writes.Count;
+        Check(Convert.ToInt32(Run(fake, request)["added"]) == 0 && writes == fake.Writes.Count, "uncertain retry with original version is a no-op");
+        var another = Copy(person); another.Id = Guid.NewGuid(); fake.Store[another.Id] = another;
+        Reject(fake, request); Check(fake.Store.Values.Count(row => row.LogicalName == Detail) == 4, "stale review cannot add newly eligible employees");
+        var latest = Run(fake, new { command = "conversionLoadActive", year = year, operationId = operation, version = fake.Store[Guid.Parse(operation)]["versionnumber"].ToString() });
+        Check(Convert.ToInt32(latest["added"]) == 1, "fresh review loads remaining missing employee");
+        fake.Admin = false; Reject(fake, request); fake.Admin = true;
+        fake.Store[Guid.Parse(operation)]["statecode"] = new OptionSetValue(1); Reject(fake, request);
+        Check(fake.Store.Values.All(row => row.LogicalName == "a365_employee" || row.LogicalName == Header || row.LogicalName == Detail), "loading creates no credit/leave/payment records");
+        var invalid = Seed(); operation = Guid.NewGuid().ToString("D"); header = Run(invalid, new { command = "conversionCreate", year = year, operationId = operation });
+        var bad = Copy(person); bad.Id = Guid.NewGuid(); bad.Attributes.Remove("a365_basicmonthlysalary"); invalid.Store[bad.Id] = bad;
+        writes = invalid.Writes.Count;
+        Reject(invalid, new { command = "conversionLoadActive", year = year, operationId = operation, version = (string)header["version"] });
+        Check(invalid.Writes.Count == writes, "invalid salary fails before conversion writes");
+        bad["a365_basicmonthlysalary"] = new Money(22000m); invalid.Conflict = true;
+        Reject(invalid, new { command = "conversionLoadActive", year = year, operationId = operation, version = (string)header["version"] });
+        Check(invalid.Writes.Count == writes, "header concurrency rejects without partial additions");
+        invalid.Conflict = false;
+        var legacy = new Entity(Detail, Guid.NewGuid()); legacy["a365_employee"] = bad.ToEntityReference(); legacy["a365_year"] = year; invalid.Store[legacy.Id] = legacy;
+        Reject(invalid, new { command = "conversionLoadActive", year = year, operationId = operation, version = (string)header["version"] });
+        Check(invalid.Writes.Count == writes, "legacy annual records cannot cause duplicate conversion allocations");
+        invalid.Store.Remove(legacy.Id);
+        for (int i = 0; i < 251; i++) { var extra = Copy(person); extra.Id = Guid.NewGuid(); invalid.Store[extra.Id] = extra; }
+        Reject(invalid, new { command = "conversionLoadActive", year = year, operationId = operation, version = (string)header["version"] });
+        Check(invalid.Writes.Count == writes, "oversized load fails before conversion writes");
+        bool forbidden = false;
+        try { fake.Update(new Entity(Detail, oldRow.Id)); } catch (InvalidPluginExecutionException) { forbidden = true; }
+        Check(forbidden, "load scope still cannot update an existing conversion detail");
+        forbidden = false;
+        try { fake.Create(new Entity("a365_leavecredittransaction", Guid.NewGuid())); } catch (InvalidPluginExecutionException) { forbidden = true; }
+        Check(forbidden, "load scope still cannot create credit movements");
+        return checks;
     }
     public static int RunBalanceSync()
     {

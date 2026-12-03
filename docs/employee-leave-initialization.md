@@ -1,5 +1,10 @@
 # Employee leave initialization and conversion membership
 
+> December 3 UI update: manual loading is now **Load active employees** inside
+> an unpaid Leave Conversion year. Leave pages synchronize accrual automatically.
+> The old Sync leave credits button is removed. See
+> [current action and verification](leave-conversion-load-active.md).
+
 Owner request, 2026-11-06: backdated Support User showed zero saved leave credits
 and was missing from the existing 2026 conversion. Creating an employee previously
 saved only master data. Accrual was projected in Add Leave and posted on issuance;

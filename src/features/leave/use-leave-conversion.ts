@@ -6,6 +6,7 @@ import { toast } from "sonner"
 import { useAccessProfile } from "@/features/payroll/hooks/use-access-profile"
 import { leaveAccessState } from "./rules"
 import { conversionService } from "./conversion-service"
+import type { ConversionLoadResult } from "./conversion-service"
 import { conversionDraft, validateConversionDraft } from "./conversion-types"
 import type { ConversionDraft, ConversionPage, ConversionRow } from "./conversion-types"
 
@@ -29,6 +30,7 @@ export function useLeaveConversion(year: number) {
       if (!allowed) throw new Error("Payroll Admin access is required.")
       if (!transaction || transaction.paid === undefined || query.isFetching) throw new Error("Reload the year to verify its payment status.")
       if (dirty || editing) throw new Error("Save or cancel your edits before marking this year as paid.")
+      if (loadActive.isPending) throw new Error("Wait for employee loading to finish.")
       return conversionService.markPaid(transaction)
     }, retry: false,
     onSuccess: value => {
@@ -42,6 +44,7 @@ export function useLeaveConversion(year: number) {
     mutationFn: async () => {
       if (!allowed) throw new Error("Payroll Admin access is required.")
       if (paid || markPaid.isPending) throw new Error("This leave conversion is paid or being marked as paid and cannot be edited.")
+      if (loadActive.isPending) throw new Error("Wait for employee loading to finish.")
       if (!transaction || editing) throw new Error("Finish editing the row before saving.")
       if (Object.values(drafts).some(draft => draft.version !== transaction.version)) throw new Error("This conversion changed while you were editing. Review each edited row again before saving.")
       const changes = Object.values(drafts).map(({ row, values }) => {
@@ -58,8 +61,25 @@ export function useLeaveConversion(year: number) {
       toast.success(`Leave conversion for ${year} saved.`)
     }, onError: error => toast.error(error.message),
   })
+  const loadActive = useMutation<ConversionLoadResult, Error, void>({
+    mutationFn: async () => {
+      if (!allowed) throw new Error("Payroll Admin access is required.")
+      if (!transaction || transaction.paid !== false || query.isError || query.isFetching) throw new Error("Reload and verify an unpaid year before loading employees.")
+      if (dirty || editing || save.isPending || markPaid.isPending) throw new Error("Save or cancel your edits and wait for pending changes before loading employees.")
+      return conversionService.loadActive(transaction)
+    }, retry: false,
+    onSuccess: async result => {
+      setIndex(0)
+      client.setQueryData<InfiniteData<ConversionPage>>(["leave", "conversion", "rows", year], previous => previous && ({ ...previous, pages: previous.pages.map(page => ({ ...page, transaction: result.transaction })) }))
+      await Promise.all([
+        client.invalidateQueries({ queryKey: ["leave", "conversion", "rows", year] }),
+        client.invalidateQueries({ queryKey: ["leave", "conversion", "years"] }),
+      ])
+      toast.success(result.added ? `${result.added} active employees added to ${year}.` : "All active employees are already loaded.")
+    },
+  })
   function edit(row: ConversionRow) {
-    if (!allowed || paid || editing || save.isPending || markPaid.isPending) return
+    if (!allowed || paid || editing || save.isPending || markPaid.isPending || loadActive.isPending) return
     setEditing({ row, values: drafts[row.id]?.values ?? conversionDraft(row), version: transaction?.version })
   }
   function done() {
@@ -77,5 +97,5 @@ export function useLeaveConversion(year: number) {
     const result = await query.fetchNextPage()
     if (!result.isError && result.data && result.data.pages.length > index + 1) setIndex(index + 1)
   }
-  return { query, page, index, setIndex, next, drafts, editing, setEditing, edit, done, dirty, blocker, save, allowed, paid, markPaid, transaction }
+  return { query, page, index, setIndex, next, drafts, editing, setEditing, edit, done, dirty, blocker, save, allowed, paid, markPaid, transaction, loadActive }
 }

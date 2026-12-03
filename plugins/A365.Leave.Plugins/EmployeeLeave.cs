@@ -39,7 +39,7 @@ namespace A365.Leave.Plugins
             return SyncCredits(employeeId, system, caller, actor, true);
         }
 
-        private object SyncCredits(Guid employeeId, IOrganizationService system, IOrganizationService caller, Guid actor = default(Guid), bool includeConversion = false)
+        private object SyncCredits(Guid employeeId, IOrganizationService system, IOrganizationService caller, Guid actor = default(Guid), bool includeConversion = false, Entity loadedPolicy = null)
         {
             var today = DateTime.UtcNow.AddHours(8).Date;
             Lock(system, employeeId);
@@ -51,7 +51,7 @@ namespace A365.Leave.Plugins
             bool eligible = (Choice(employee, "a365_employmentstatus") == 749910000 || Choice(employee, "a365_employmentstatus") == 749910002)
                 && hired <= today && (!employee.Contains("a365_enddate") || employee.GetAttributeValue<DateTime>("a365_enddate").Date >= today);
             if (!eligible) return new { employeeId = employeeId.ToString("D"), year = today.Year, eligible = false, VL = 0m, SL = 0m, conversionAdded = false };
-            var policy = Find(system, "a365_leavepolicy", "a365_name", "active");
+            var policy = loadedPolicy ?? Find(system, "a365_leavepolicy", "a365_name", "active");
             var configured = policy == null ? null : Json.Deserialize<Policy>(policy.GetAttributeValue<string>("a365_policyjson"));
             if (configured == null || configured.version != "2026-10-22.1") Rules.Fail("The Leave policy is missing or unsupported.");
             var period = Rules.Period(today);
