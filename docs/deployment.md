@@ -1,5 +1,12 @@
 # Production Deployment Runbook — Payroll V1 (Phase 13)
 
+> **2026-12-04 audit:** this is a historical Payroll V1 runbook. Its component
+> counts, "Code App missing" and "no connection references" statements below
+> predate the current implementation. The app now includes Outlook, Leave,
+> Ledger and Government Compliance. Use the
+> [current environment portability audit](environment-portability-audit.md)
+> for target prerequisites and verified package contents before deployment.
+
 How to promote **The Daily Operation** from Dev to a new Production environment via
 Power Platform ALM (managed solution). Written against Microsoft's code-app ALM
 guidance: <https://learn.microsoft.com/power-apps/developer/code-apps/how-to/alm>.

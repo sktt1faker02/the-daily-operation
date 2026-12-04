@@ -4,16 +4,14 @@
  * from editable values (DESIGN.md "Editable vs Automatic"). Presentation only —
  * actions arrive via props.
  */
-import { useMemo, useState } from "react"
+import { useMemo } from "react"
 import {
   type ColumnDef,
-  type SortingState,
   flexRender,
   getCoreRowModel,
-  getSortedRowModel,
   useReactTable,
 } from "@tanstack/react-table"
-import { Calculator, FileText, Loader2, Pencil } from "lucide-react"
+import { FileText, Loader2, Pencil, Trash2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
   Table,
@@ -25,6 +23,7 @@ import {
 } from "@/components/ui/table"
 import { formatCurrency } from "@/lib/format"
 import type { PayrollEntry } from "./types"
+import { sortEntriesByEmployeeNumber } from "./period-utils"
 
 function money(value: number | null) {
   return <span className="tabular-nums">{formatCurrency(value)}</span>
@@ -33,23 +32,21 @@ function money(value: number | null) {
 export function PayrollEntryTable({
   entries,
   onEdit,
-  onRecalculate,
-  calculatingId,
+  onDelete,
   editable,
   onViewPayslip,
   viewingId,
 }: {
   entries: PayrollEntry[]
   onEdit: (entry: PayrollEntry) => void
-  onRecalculate: (entry: PayrollEntry) => void
-  calculatingId: string | null
+  onDelete?: (entry: PayrollEntry) => void
   editable: boolean
   /** When provided, a "View Payslip" action is shown (finalized periods only). */
   onViewPayslip?: (entry: PayrollEntry) => void
   /** Id of the entry whose payslip is currently being prepared. */
   viewingId?: string | null
 }) {
-  const [sorting, setSorting] = useState<SortingState>([])
+  const sortedEntries = useMemo(() => sortEntriesByEmployeeNumber(entries), [entries])
 
   const columns = useMemo<ColumnDef<PayrollEntry>[]>(
     () => [
@@ -122,47 +119,30 @@ export function PayrollEntryTable({
               </div>
             )
           }
-          const isCalculating = calculatingId === entry.a365_payrollentryid
           return (
             <div className="flex justify-end gap-1">
               <Button
                 variant="ghost"
-                size="sm"
+                size="icon"
+                title="Edit"
                 onClick={() => onEdit(entry)}
                 aria-label={`Edit ${entry.a365_employeename ?? "entry"}`}
               >
                 <Pencil className="size-3.5" aria-hidden />
-                Edit
               </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => onRecalculate(entry)}
-                disabled={isCalculating}
-                aria-label={`Recalculate ${entry.a365_employeename ?? "entry"}`}
-              >
-                {isCalculating ? (
-                  <Loader2 className="size-3.5 animate-spin" aria-hidden />
-                ) : (
-                  <Calculator className="size-3.5" aria-hidden />
-                )}
-                Recalculate
-              </Button>
+              {onDelete && <Button variant="ghost" size="icon" title="Delete payroll entry" aria-label={`Delete payroll entry for ${entry.a365_employeename ?? "employee"}`} className="text-destructive" onClick={() => onDelete(entry)}><Trash2 className="size-3.5" aria-hidden /></Button>}
             </div>
           )
         },
       },
     ],
-    [onEdit, onRecalculate, calculatingId, editable, onViewPayslip, viewingId],
+    [onEdit, onDelete, editable, onViewPayslip, viewingId],
   )
 
   const table = useReactTable({
-    data: entries,
+    data: sortedEntries,
     columns,
-    state: { sorting },
-    onSortingChange: setSorting,
     getCoreRowModel: getCoreRowModel(),
-    getSortedRowModel: getSortedRowModel(),
   })
 
   return (

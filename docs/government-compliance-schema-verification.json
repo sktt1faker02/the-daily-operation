@@ -1,0 +1,1399 @@
+﻿{
+    "Date":  "2026-12-01",
+    "Environment":  "https://org9a7651f0.crm5.dynamics.com",
+    "Solution":  "A365_DailyOperations",
+    "Phase":  "Dataverse evidence schema provisioned; see separate server/permission verification",
+    "Tables":  [
+                   {
+                       "@odata.context":  "https://org9a7651f0.crm5.dynamics.com/api/data/v9.2/$metadata#EntityDefinitions(MetadataId,LogicalName,SchemaName,EntitySetName,PrimaryIdAttribute,IsAuditEnabled,IsOptimisticConcurrencyEnabled,Attributes(LogicalName,SchemaName,AttributeType),ManyToOneRelationships(ReferencingAttribute,ReferencedEntity,ReferencingEntityNavigationPropertyName,CascadeConfiguration),Keys(SchemaName,KeyAttributes,EntityKeyIndexStatus))/$entity",
+                       "MetadataId":  "5f7d7ef1-5eed-f111-84e9-000d3a8014e4",
+                       "IsOptimisticConcurrencyEnabled":  true,
+                       "LogicalName":  "a365_governmentcompliance",
+                       "PrimaryIdAttribute":  "a365_governmentcomplianceid",
+                       "SchemaName":  "a365_GovernmentCompliance",
+                       "EntitySetName":  "a365_governmentcompliances",
+                       "IsAuditEnabled":  {
+                                              "Value":  true,
+                                              "CanBeChanged":  true,
+                                              "ManagedPropertyLogicalName":  "canmodifyauditsettings"
+                                          },
+                       "Attributes":  [
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.DecimalAttributeMetadata",
+                                              "MetadataId":  "687d7ef1-5eed-f111-84e9-000d3a8014e4",
+                                              "AttributeType":  "Decimal",
+                                              "LogicalName":  "a365_amountdue",
+                                              "SchemaName":  "a365_AmountDue"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.PicklistAttributeMetadata",
+                                              "MetadataId":  "667d7ef1-5eed-f111-84e9-000d3a8014e4",
+                                              "AttributeType":  "Picklist",
+                                              "LogicalName":  "a365_compliancestatus",
+                                              "SchemaName":  "a365_ComplianceStatus"
+                                          },
+                                          {
+                                              "MetadataId":  "48982a0a-b76d-4a22-90f3-95ce2b9ea813",
+                                              "AttributeType":  "Virtual",
+                                              "LogicalName":  "a365_compliancestatusname",
+                                              "SchemaName":  "a365_compliancestatusName"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.LookupAttributeMetadata",
+                                              "MetadataId":  "428eb6c2-d1de-442d-a43c-4f6fe7db7a64",
+                                              "AttributeType":  "Lookup",
+                                              "LogicalName":  "a365_copiedfrom",
+                                              "SchemaName":  "a365_CopiedFrom"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.StringAttributeMetadata",
+                                              "MetadataId":  "c1320d5f-4654-4dac-b9cd-d95f7f5ada65",
+                                              "AttributeType":  "String",
+                                              "LogicalName":  "a365_copiedfromname",
+                                              "SchemaName":  "a365_CopiedFromName"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.StringAttributeMetadata",
+                                              "MetadataId":  "6c7d7ef1-5eed-f111-84e9-000d3a8014e4",
+                                              "AttributeType":  "String",
+                                              "LogicalName":  "a365_copyoperationid",
+                                              "SchemaName":  "a365_CopyOperationId"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.DateTimeAttributeMetadata",
+                                              "MetadataId":  "677d7ef1-5eed-f111-84e9-000d3a8014e4",
+                                              "AttributeType":  "DateTime",
+                                              "LogicalName":  "a365_duedate",
+                                              "SchemaName":  "a365_DueDate"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.PicklistAttributeMetadata",
+                                              "MetadataId":  "647d7ef1-5eed-f111-84e9-000d3a8014e4",
+                                              "AttributeType":  "Picklist",
+                                              "LogicalName":  "a365_governmentagency",
+                                              "SchemaName":  "a365_GovernmentAgency"
+                                          },
+                                          {
+                                              "MetadataId":  "b0825abb-a54c-48e7-a571-57dc0d40e0f3",
+                                              "AttributeType":  "Virtual",
+                                              "LogicalName":  "a365_governmentagencyname",
+                                              "SchemaName":  "a365_governmentagencyName"
+                                          },
+                                          {
+                                              "MetadataId":  "dea5ac8f-effa-45e2-957c-b4d7116ca313",
+                                              "AttributeType":  "Uniqueidentifier",
+                                              "LogicalName":  "a365_governmentcomplianceid",
+                                              "SchemaName":  "a365_GovernmentComplianceId"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.IntegerAttributeMetadata",
+                                              "MetadataId":  "637d7ef1-5eed-f111-84e9-000d3a8014e4",
+                                              "AttributeType":  "Integer",
+                                              "LogicalName":  "a365_month",
+                                              "SchemaName":  "a365_Month"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.StringAttributeMetadata",
+                                              "MetadataId":  "607d7ef1-5eed-f111-84e9-000d3a8014e4",
+                                              "AttributeType":  "String",
+                                              "LogicalName":  "a365_name",
+                                              "SchemaName":  "a365_Name"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.LookupAttributeMetadata",
+                                              "MetadataId":  "ae74c26e-f0b1-4063-acf5-4e9002453435",
+                                              "AttributeType":  "Lookup",
+                                              "LogicalName":  "a365_paidby",
+                                              "SchemaName":  "a365_PaidBy"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.StringAttributeMetadata",
+                                              "MetadataId":  "2b5353a6-9187-49f3-a226-2b0003ec8b49",
+                                              "AttributeType":  "String",
+                                              "LogicalName":  "a365_paidbyname",
+                                              "SchemaName":  "a365_PaidByName"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.StringAttributeMetadata",
+                                              "MetadataId":  "2337c58a-f2b4-466e-870b-9cbaea4d9c9a",
+                                              "AttributeType":  "String",
+                                              "LogicalName":  "a365_paidbyyominame",
+                                              "SchemaName":  "a365_PaidByYomiName"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.DateTimeAttributeMetadata",
+                                              "MetadataId":  "6a7d7ef1-5eed-f111-84e9-000d3a8014e4",
+                                              "AttributeType":  "DateTime",
+                                              "LogicalName":  "a365_paidon",
+                                              "SchemaName":  "a365_PaidOn"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.DateTimeAttributeMetadata",
+                                              "MetadataId":  "697d7ef1-5eed-f111-84e9-000d3a8014e4",
+                                              "AttributeType":  "DateTime",
+                                              "LogicalName":  "a365_paymentdate",
+                                              "SchemaName":  "a365_PaymentDate"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.PicklistAttributeMetadata",
+                                              "MetadataId":  "657d7ef1-5eed-f111-84e9-000d3a8014e4",
+                                              "AttributeType":  "Picklist",
+                                              "LogicalName":  "a365_paymenttype",
+                                              "SchemaName":  "a365_PaymentType"
+                                          },
+                                          {
+                                              "MetadataId":  "7941464b-d146-4549-84ec-a5061ca07a51",
+                                              "AttributeType":  "Virtual",
+                                              "LogicalName":  "a365_paymenttypename",
+                                              "SchemaName":  "a365_paymenttypeName"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.LookupAttributeMetadata",
+                                              "MetadataId":  "8a7fcd29-3a8c-4e47-b58d-9474c8f23b85",
+                                              "AttributeType":  "Lookup",
+                                              "LogicalName":  "a365_unlockedby",
+                                              "SchemaName":  "a365_UnlockedBy"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.StringAttributeMetadata",
+                                              "MetadataId":  "9d6a8502-eb46-45e0-b56d-4b09aba059e2",
+                                              "AttributeType":  "String",
+                                              "LogicalName":  "a365_unlockedbyname",
+                                              "SchemaName":  "a365_UnlockedByName"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.StringAttributeMetadata",
+                                              "MetadataId":  "45870413-1ed9-4f71-90f3-4337c2268c86",
+                                              "AttributeType":  "String",
+                                              "LogicalName":  "a365_unlockedbyyominame",
+                                              "SchemaName":  "a365_UnlockedByYomiName"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.DateTimeAttributeMetadata",
+                                              "MetadataId":  "6b7d7ef1-5eed-f111-84e9-000d3a8014e4",
+                                              "AttributeType":  "DateTime",
+                                              "LogicalName":  "a365_unlockedon",
+                                              "SchemaName":  "a365_UnlockedOn"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.IntegerAttributeMetadata",
+                                              "MetadataId":  "627d7ef1-5eed-f111-84e9-000d3a8014e4",
+                                              "AttributeType":  "Integer",
+                                              "LogicalName":  "a365_year",
+                                              "SchemaName":  "a365_Year"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.LookupAttributeMetadata",
+                                              "MetadataId":  "bcf7b37f-89b4-4c98-9679-40439048c69a",
+                                              "AttributeType":  "Lookup",
+                                              "LogicalName":  "createdby",
+                                              "SchemaName":  "CreatedBy"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.StringAttributeMetadata",
+                                              "MetadataId":  "ac6c31dc-1d10-472c-af68-8cfa99af5121",
+                                              "AttributeType":  "String",
+                                              "LogicalName":  "createdbyname",
+                                              "SchemaName":  "CreatedByName"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.StringAttributeMetadata",
+                                              "MetadataId":  "3d985577-a0ac-4ae1-8368-e0a322c50c52",
+                                              "AttributeType":  "String",
+                                              "LogicalName":  "createdbyyominame",
+                                              "SchemaName":  "CreatedByYomiName"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.DateTimeAttributeMetadata",
+                                              "MetadataId":  "7bc1d0bc-5880-4214-bf1a-3c2187af3d24",
+                                              "AttributeType":  "DateTime",
+                                              "LogicalName":  "createdon",
+                                              "SchemaName":  "CreatedOn"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.LookupAttributeMetadata",
+                                              "MetadataId":  "e59775f5-f05d-4bec-890f-6fb522fae245",
+                                              "AttributeType":  "Lookup",
+                                              "LogicalName":  "createdonbehalfby",
+                                              "SchemaName":  "CreatedOnBehalfBy"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.StringAttributeMetadata",
+                                              "MetadataId":  "186586cc-9846-4244-810d-2cc69e2944d7",
+                                              "AttributeType":  "String",
+                                              "LogicalName":  "createdonbehalfbyname",
+                                              "SchemaName":  "CreatedOnBehalfByName"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.StringAttributeMetadata",
+                                              "MetadataId":  "1f048ba2-79d2-4fe0-9a1e-6a86e7158000",
+                                              "AttributeType":  "String",
+                                              "LogicalName":  "createdonbehalfbyyominame",
+                                              "SchemaName":  "CreatedOnBehalfByYomiName"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.IntegerAttributeMetadata",
+                                              "MetadataId":  "718b2371-7db3-4392-8e68-feca70901910",
+                                              "AttributeType":  "Integer",
+                                              "LogicalName":  "importsequencenumber",
+                                              "SchemaName":  "ImportSequenceNumber"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.LookupAttributeMetadata",
+                                              "MetadataId":  "96fd92e7-1968-432d-b0f0-ef7d5eb23a06",
+                                              "AttributeType":  "Lookup",
+                                              "LogicalName":  "modifiedby",
+                                              "SchemaName":  "ModifiedBy"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.StringAttributeMetadata",
+                                              "MetadataId":  "703edd81-5cdc-432e-bedb-ff7c3ff604de",
+                                              "AttributeType":  "String",
+                                              "LogicalName":  "modifiedbyname",
+                                              "SchemaName":  "ModifiedByName"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.StringAttributeMetadata",
+                                              "MetadataId":  "0c4dfde2-ebe4-4d53-9843-e5a62b1b7104",
+                                              "AttributeType":  "String",
+                                              "LogicalName":  "modifiedbyyominame",
+                                              "SchemaName":  "ModifiedByYomiName"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.DateTimeAttributeMetadata",
+                                              "MetadataId":  "43c4ddd6-61c1-474e-a59b-bfe61676fbdb",
+                                              "AttributeType":  "DateTime",
+                                              "LogicalName":  "modifiedon",
+                                              "SchemaName":  "ModifiedOn"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.LookupAttributeMetadata",
+                                              "MetadataId":  "8cb55f46-9eee-4ee8-9b4b-e4c089d9c362",
+                                              "AttributeType":  "Lookup",
+                                              "LogicalName":  "modifiedonbehalfby",
+                                              "SchemaName":  "ModifiedOnBehalfBy"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.StringAttributeMetadata",
+                                              "MetadataId":  "57eef896-48e7-4239-a57e-4504b38f12a2",
+                                              "AttributeType":  "String",
+                                              "LogicalName":  "modifiedonbehalfbyname",
+                                              "SchemaName":  "ModifiedOnBehalfByName"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.StringAttributeMetadata",
+                                              "MetadataId":  "a1711b46-0398-4cc3-8dbb-cb64c8222ee2",
+                                              "AttributeType":  "String",
+                                              "LogicalName":  "modifiedonbehalfbyyominame",
+                                              "SchemaName":  "ModifiedOnBehalfByYomiName"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.LookupAttributeMetadata",
+                                              "MetadataId":  "ec18c245-0eed-4955-8160-705c6fdeb27d",
+                                              "AttributeType":  "Lookup",
+                                              "LogicalName":  "organizationid",
+                                              "SchemaName":  "OrganizationId"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.StringAttributeMetadata",
+                                              "MetadataId":  "6b579026-cb42-434b-a5fb-720310c8a141",
+                                              "AttributeType":  "String",
+                                              "LogicalName":  "organizationidname",
+                                              "SchemaName":  "OrganizationIdName"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.DateTimeAttributeMetadata",
+                                              "MetadataId":  "5a742b2f-0a5c-47fa-b660-0ff5657a568d",
+                                              "AttributeType":  "DateTime",
+                                              "LogicalName":  "overriddencreatedon",
+                                              "SchemaName":  "OverriddenCreatedOn"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.StateAttributeMetadata",
+                                              "MetadataId":  "1e8165d9-52a0-4bb1-8043-fd082a921793",
+                                              "AttributeType":  "State",
+                                              "LogicalName":  "statecode",
+                                              "SchemaName":  "statecode"
+                                          },
+                                          {
+                                              "MetadataId":  "b527c6fe-c25f-4aaa-8506-c7ac1a086d5c",
+                                              "AttributeType":  "Virtual",
+                                              "LogicalName":  "statecodename",
+                                              "SchemaName":  "statecodeName"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.StatusAttributeMetadata",
+                                              "MetadataId":  "fe344494-0fa4-4260-8485-1f35c560721c",
+                                              "AttributeType":  "Status",
+                                              "LogicalName":  "statuscode",
+                                              "SchemaName":  "statuscode"
+                                          },
+                                          {
+                                              "MetadataId":  "3e21231c-1119-4214-83e7-30ce0823e99a",
+                                              "AttributeType":  "Virtual",
+                                              "LogicalName":  "statuscodename",
+                                              "SchemaName":  "statuscodeName"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.IntegerAttributeMetadata",
+                                              "MetadataId":  "555d747e-5a35-489f-aac5-a082b811eb95",
+                                              "AttributeType":  "Integer",
+                                              "LogicalName":  "timezoneruleversionnumber",
+                                              "SchemaName":  "TimeZoneRuleVersionNumber"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.IntegerAttributeMetadata",
+                                              "MetadataId":  "7d7159f3-c547-4ae0-93a1-2909e7be32cf",
+                                              "AttributeType":  "Integer",
+                                              "LogicalName":  "utcconversiontimezonecode",
+                                              "SchemaName":  "UTCConversionTimeZoneCode"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.BigIntAttributeMetadata",
+                                              "MetadataId":  "dfca291f-d447-46a3-b5ce-01be4753849e",
+                                              "AttributeType":  "BigInt",
+                                              "LogicalName":  "versionnumber",
+                                              "SchemaName":  "VersionNumber"
+                                          }
+                                      ],
+                       "ManyToOneRelationships":  [
+                                                      {
+                                                          "MetadataId":  "bd0fc41d-5fed-f111-84e9-000d3a8014e4",
+                                                          "ReferencedEntity":  "systemuser",
+                                                          "ReferencingAttribute":  "a365_paidby",
+                                                          "ReferencingEntityNavigationPropertyName":  "a365_PaidBy",
+                                                          "CascadeConfiguration":  {
+                                                                                       "Assign":  "NoCascade",
+                                                                                       "Delete":  "Restrict",
+                                                                                       "Archive":  "RemoveLink",
+                                                                                       "Merge":  "NoCascade",
+                                                                                       "Reparent":  "NoCascade",
+                                                                                       "Share":  "NoCascade",
+                                                                                       "Unshare":  "NoCascade",
+                                                                                       "RollupView":  "NoCascade"
+                                                                                   }
+                                                      },
+                                                      {
+                                                          "MetadataId":  "8113f024-5fed-f111-84e9-000d3a8014e4",
+                                                          "ReferencedEntity":  "systemuser",
+                                                          "ReferencingAttribute":  "a365_unlockedby",
+                                                          "ReferencingEntityNavigationPropertyName":  "a365_UnlockedBy",
+                                                          "CascadeConfiguration":  {
+                                                                                       "Assign":  "NoCascade",
+                                                                                       "Delete":  "Restrict",
+                                                                                       "Archive":  "RemoveLink",
+                                                                                       "Merge":  "NoCascade",
+                                                                                       "Reparent":  "NoCascade",
+                                                                                       "Share":  "NoCascade",
+                                                                                       "Unshare":  "NoCascade",
+                                                                                       "RollupView":  "NoCascade"
+                                                                                   }
+                                                      },
+                                                      {
+                                                          "MetadataId":  "e5e03137-5fed-f111-84e9-000d3a8014e4",
+                                                          "ReferencedEntity":  "a365_governmentcompliance",
+                                                          "ReferencingAttribute":  "a365_copiedfrom",
+                                                          "ReferencingEntityNavigationPropertyName":  "a365_CopiedFrom",
+                                                          "CascadeConfiguration":  {
+                                                                                       "Assign":  "NoCascade",
+                                                                                       "Delete":  "Restrict",
+                                                                                       "Archive":  "RemoveLink",
+                                                                                       "Merge":  "NoCascade",
+                                                                                       "Reparent":  "NoCascade",
+                                                                                       "Share":  "NoCascade",
+                                                                                       "Unshare":  "NoCascade",
+                                                                                       "RollupView":  "NoCascade"
+                                                                                   }
+                                                      },
+                                                      {
+                                                          "MetadataId":  "f67d7ef1-5eed-f111-84e9-000d3a8014e4",
+                                                          "ReferencedEntity":  "systemuser",
+                                                          "ReferencingAttribute":  "createdby",
+                                                          "ReferencingEntityNavigationPropertyName":  "createdby",
+                                                          "CascadeConfiguration":  {
+                                                                                       "Assign":  "NoCascade",
+                                                                                       "Delete":  "NoCascade",
+                                                                                       "Archive":  "NoCascade",
+                                                                                       "Merge":  "NoCascade",
+                                                                                       "Reparent":  "NoCascade",
+                                                                                       "Share":  "NoCascade",
+                                                                                       "Unshare":  "NoCascade",
+                                                                                       "RollupView":  "NoCascade"
+                                                                                   }
+                                                      },
+                                                      {
+                                                          "MetadataId":  "fd7d7ef1-5eed-f111-84e9-000d3a8014e4",
+                                                          "ReferencedEntity":  "systemuser",
+                                                          "ReferencingAttribute":  "createdonbehalfby",
+                                                          "ReferencingEntityNavigationPropertyName":  "createdonbehalfby",
+                                                          "CascadeConfiguration":  {
+                                                                                       "Assign":  "NoCascade",
+                                                                                       "Delete":  "NoCascade",
+                                                                                       "Archive":  "NoCascade",
+                                                                                       "Merge":  "NoCascade",
+                                                                                       "Reparent":  "NoCascade",
+                                                                                       "Share":  "NoCascade",
+                                                                                       "Unshare":  "NoCascade",
+                                                                                       "RollupView":  "NoCascade"
+                                                                                   }
+                                                      },
+                                                      {
+                                                          "MetadataId":  "047e7ef1-5eed-f111-84e9-000d3a8014e4",
+                                                          "ReferencedEntity":  "systemuser",
+                                                          "ReferencingAttribute":  "modifiedby",
+                                                          "ReferencingEntityNavigationPropertyName":  "modifiedby",
+                                                          "CascadeConfiguration":  {
+                                                                                       "Assign":  "NoCascade",
+                                                                                       "Delete":  "NoCascade",
+                                                                                       "Archive":  "NoCascade",
+                                                                                       "Merge":  "NoCascade",
+                                                                                       "Reparent":  "NoCascade",
+                                                                                       "Share":  "NoCascade",
+                                                                                       "Unshare":  "NoCascade",
+                                                                                       "RollupView":  "NoCascade"
+                                                                                   }
+                                                      },
+                                                      {
+                                                          "MetadataId":  "0a7e7ef1-5eed-f111-84e9-000d3a8014e4",
+                                                          "ReferencedEntity":  "systemuser",
+                                                          "ReferencingAttribute":  "modifiedonbehalfby",
+                                                          "ReferencingEntityNavigationPropertyName":  "modifiedonbehalfby",
+                                                          "CascadeConfiguration":  {
+                                                                                       "Assign":  "NoCascade",
+                                                                                       "Delete":  "NoCascade",
+                                                                                       "Archive":  "NoCascade",
+                                                                                       "Merge":  "NoCascade",
+                                                                                       "Reparent":  "NoCascade",
+                                                                                       "Share":  "NoCascade",
+                                                                                       "Unshare":  "NoCascade",
+                                                                                       "RollupView":  "NoCascade"
+                                                                                   }
+                                                      },
+                                                      {
+                                                          "MetadataId":  "187e7ef1-5eed-f111-84e9-000d3a8014e4",
+                                                          "ReferencedEntity":  "organization",
+                                                          "ReferencingAttribute":  "organizationid",
+                                                          "ReferencingEntityNavigationPropertyName":  "organizationid",
+                                                          "CascadeConfiguration":  {
+                                                                                       "Assign":  "NoCascade",
+                                                                                       "Delete":  "NoCascade",
+                                                                                       "Archive":  "NoCascade",
+                                                                                       "Merge":  "NoCascade",
+                                                                                       "Reparent":  "NoCascade",
+                                                                                       "Share":  "NoCascade",
+                                                                                       "Unshare":  "NoCascade",
+                                                                                       "RollupView":  "NoCascade"
+                                                                                   }
+                                                      }
+                                                  ],
+                       "Keys":  [
+                                    {
+                                        "MetadataId":  "377d0050-5fed-f111-84e9-000d3a8014e4",
+                                        "SchemaName":  "a365_ComplianceCopySource",
+                                        "KeyAttributes":  [
+                                                              "a365_copiedfrom",
+                                                              "a365_copyoperationid"
+                                                          ],
+                                        "EntityKeyIndexStatus":  "Active"
+                                    }
+                                ]
+                   },
+                   {
+                       "@odata.context":  "https://org9a7651f0.crm5.dynamics.com/api/data/v9.2/$metadata#EntityDefinitions(MetadataId,LogicalName,SchemaName,EntitySetName,PrimaryIdAttribute,IsAuditEnabled,IsOptimisticConcurrencyEnabled,Attributes(LogicalName,SchemaName,AttributeType),ManyToOneRelationships(ReferencingAttribute,ReferencedEntity,ReferencingEntityNavigationPropertyName,CascadeConfiguration),Keys(SchemaName,KeyAttributes,EntityKeyIndexStatus))/$entity",
+                       "MetadataId":  "00f56709-5fed-f111-84e9-000d3a8014e4",
+                       "IsOptimisticConcurrencyEnabled":  true,
+                       "LogicalName":  "a365_complianceevidence",
+                       "PrimaryIdAttribute":  "a365_complianceevidenceid",
+                       "SchemaName":  "a365_ComplianceEvidence",
+                       "EntitySetName":  "a365_complianceevidences",
+                       "IsAuditEnabled":  {
+                                              "Value":  true,
+                                              "CanBeChanged":  true,
+                                              "ManagedPropertyLogicalName":  "canmodifyauditsettings"
+                                          },
+                       "Attributes":  [
+                                          {
+                                              "MetadataId":  "fa5170a1-b832-4a09-81a9-86245d3fb128",
+                                              "AttributeType":  "Uniqueidentifier",
+                                              "LogicalName":  "a365_complianceevidenceid",
+                                              "SchemaName":  "a365_ComplianceEvidenceId"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.LookupAttributeMetadata",
+                                              "MetadataId":  "1aa64425-e9cd-4f54-ad0e-50af50ae27de",
+                                              "AttributeType":  "Lookup",
+                                              "LogicalName":  "a365_complianceitem",
+                                              "SchemaName":  "a365_ComplianceItem"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.StringAttributeMetadata",
+                                              "MetadataId":  "d7befd4b-988f-4ea4-91f2-de086204f6d3",
+                                              "AttributeType":  "String",
+                                              "LogicalName":  "a365_complianceitemname",
+                                              "SchemaName":  "a365_ComplianceItemName"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.PicklistAttributeMetadata",
+                                              "MetadataId":  "03f56709-5fed-f111-84e9-000d3a8014e4",
+                                              "AttributeType":  "Picklist",
+                                              "LogicalName":  "a365_evidencecategory",
+                                              "SchemaName":  "a365_EvidenceCategory"
+                                          },
+                                          {
+                                              "MetadataId":  "f80c4c6b-917d-463d-b4d8-95019f81fc17",
+                                              "AttributeType":  "Virtual",
+                                              "LogicalName":  "a365_evidencecategoryname",
+                                              "SchemaName":  "a365_evidencecategoryName"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.LookupAttributeMetadata",
+                                              "MetadataId":  "ae5ae1cb-b386-4fd2-a8c6-b090db7b7f7a",
+                                              "AttributeType":  "Lookup",
+                                              "LogicalName":  "a365_fileevidence",
+                                              "SchemaName":  "a365_FileEvidence"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.StringAttributeMetadata",
+                                              "MetadataId":  "83575d26-0e42-49fd-835d-dcb8b9106fbd",
+                                              "AttributeType":  "String",
+                                              "LogicalName":  "a365_fileevidencename",
+                                              "SchemaName":  "a365_FileEvidenceName"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.StringAttributeMetadata",
+                                              "MetadataId":  "01f56709-5fed-f111-84e9-000d3a8014e4",
+                                              "AttributeType":  "String",
+                                              "LogicalName":  "a365_name",
+                                              "SchemaName":  "a365_Name"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.PicklistAttributeMetadata",
+                                              "MetadataId":  "04f56709-5fed-f111-84e9-000d3a8014e4",
+                                              "AttributeType":  "Picklist",
+                                              "LogicalName":  "a365_referencetype",
+                                              "SchemaName":  "a365_ReferenceType"
+                                          },
+                                          {
+                                              "MetadataId":  "c339e1fe-f04c-4528-af7c-e53f0bd4c7f1",
+                                              "AttributeType":  "Virtual",
+                                              "LogicalName":  "a365_referencetypename",
+                                              "SchemaName":  "a365_referencetypeName"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.MemoAttributeMetadata",
+                                              "MetadataId":  "87797a34-60ed-f111-84e9-000d3a8014e4",
+                                              "AttributeType":  "Memo",
+                                              "LogicalName":  "a365_url",
+                                              "SchemaName":  "a365_Url"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.LookupAttributeMetadata",
+                                              "MetadataId":  "63dd3e51-f18a-460c-a8d3-92105688a9c6",
+                                              "AttributeType":  "Lookup",
+                                              "LogicalName":  "createdby",
+                                              "SchemaName":  "CreatedBy"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.StringAttributeMetadata",
+                                              "MetadataId":  "645fcdd1-1f61-4e18-947c-8c1eab2cb4d1",
+                                              "AttributeType":  "String",
+                                              "LogicalName":  "createdbyname",
+                                              "SchemaName":  "CreatedByName"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.StringAttributeMetadata",
+                                              "MetadataId":  "08c654bc-b535-4837-a2e8-e831afdfb11b",
+                                              "AttributeType":  "String",
+                                              "LogicalName":  "createdbyyominame",
+                                              "SchemaName":  "CreatedByYomiName"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.DateTimeAttributeMetadata",
+                                              "MetadataId":  "5fe56b61-882f-4a8b-8fae-675f5701e6d0",
+                                              "AttributeType":  "DateTime",
+                                              "LogicalName":  "createdon",
+                                              "SchemaName":  "CreatedOn"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.LookupAttributeMetadata",
+                                              "MetadataId":  "711a524c-66d2-45a6-a177-ebd7d3a05257",
+                                              "AttributeType":  "Lookup",
+                                              "LogicalName":  "createdonbehalfby",
+                                              "SchemaName":  "CreatedOnBehalfBy"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.StringAttributeMetadata",
+                                              "MetadataId":  "2c667658-cff6-44e3-bb04-d135714d379d",
+                                              "AttributeType":  "String",
+                                              "LogicalName":  "createdonbehalfbyname",
+                                              "SchemaName":  "CreatedOnBehalfByName"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.StringAttributeMetadata",
+                                              "MetadataId":  "ac0bd823-e3aa-499a-b81f-13a07c0a87ce",
+                                              "AttributeType":  "String",
+                                              "LogicalName":  "createdonbehalfbyyominame",
+                                              "SchemaName":  "CreatedOnBehalfByYomiName"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.IntegerAttributeMetadata",
+                                              "MetadataId":  "b497a8dd-2a92-4bb5-af89-4d86626c241b",
+                                              "AttributeType":  "Integer",
+                                              "LogicalName":  "importsequencenumber",
+                                              "SchemaName":  "ImportSequenceNumber"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.LookupAttributeMetadata",
+                                              "MetadataId":  "2f676ef3-6011-4467-a025-2aecd475befa",
+                                              "AttributeType":  "Lookup",
+                                              "LogicalName":  "modifiedby",
+                                              "SchemaName":  "ModifiedBy"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.StringAttributeMetadata",
+                                              "MetadataId":  "afc0554e-3748-4f4b-a4c3-fa2afcdad10f",
+                                              "AttributeType":  "String",
+                                              "LogicalName":  "modifiedbyname",
+                                              "SchemaName":  "ModifiedByName"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.StringAttributeMetadata",
+                                              "MetadataId":  "2a657d9c-06ff-4a0d-a8a0-a2384ceb5761",
+                                              "AttributeType":  "String",
+                                              "LogicalName":  "modifiedbyyominame",
+                                              "SchemaName":  "ModifiedByYomiName"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.DateTimeAttributeMetadata",
+                                              "MetadataId":  "9d77a0d2-e880-4c00-9dfc-fddb49778ae9",
+                                              "AttributeType":  "DateTime",
+                                              "LogicalName":  "modifiedon",
+                                              "SchemaName":  "ModifiedOn"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.LookupAttributeMetadata",
+                                              "MetadataId":  "de4597c7-3cc2-434c-b4f2-5626e81e7979",
+                                              "AttributeType":  "Lookup",
+                                              "LogicalName":  "modifiedonbehalfby",
+                                              "SchemaName":  "ModifiedOnBehalfBy"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.StringAttributeMetadata",
+                                              "MetadataId":  "ca2e374a-c30a-48f5-9c54-b639db3aba6d",
+                                              "AttributeType":  "String",
+                                              "LogicalName":  "modifiedonbehalfbyname",
+                                              "SchemaName":  "ModifiedOnBehalfByName"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.StringAttributeMetadata",
+                                              "MetadataId":  "bc7fc4f5-9f81-49d4-9462-0b2fdf82ca97",
+                                              "AttributeType":  "String",
+                                              "LogicalName":  "modifiedonbehalfbyyominame",
+                                              "SchemaName":  "ModifiedOnBehalfByYomiName"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.LookupAttributeMetadata",
+                                              "MetadataId":  "8145be75-2e6c-4cbe-9fa0-0f16ebd489ee",
+                                              "AttributeType":  "Lookup",
+                                              "LogicalName":  "organizationid",
+                                              "SchemaName":  "OrganizationId"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.StringAttributeMetadata",
+                                              "MetadataId":  "5563b01b-8e9f-47ed-a347-964f0bd368bb",
+                                              "AttributeType":  "String",
+                                              "LogicalName":  "organizationidname",
+                                              "SchemaName":  "OrganizationIdName"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.DateTimeAttributeMetadata",
+                                              "MetadataId":  "f36f1a4c-a5c5-4a06-a7be-bd76ab9ccfc5",
+                                              "AttributeType":  "DateTime",
+                                              "LogicalName":  "overriddencreatedon",
+                                              "SchemaName":  "OverriddenCreatedOn"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.StateAttributeMetadata",
+                                              "MetadataId":  "ec1a056d-1c4a-4afc-898c-a64aa54ee886",
+                                              "AttributeType":  "State",
+                                              "LogicalName":  "statecode",
+                                              "SchemaName":  "statecode"
+                                          },
+                                          {
+                                              "MetadataId":  "5bfc31c7-e99a-4f9a-badb-d457f9bbe8c7",
+                                              "AttributeType":  "Virtual",
+                                              "LogicalName":  "statecodename",
+                                              "SchemaName":  "statecodeName"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.StatusAttributeMetadata",
+                                              "MetadataId":  "b9fab695-609d-42c4-84bc-325c498e2ed7",
+                                              "AttributeType":  "Status",
+                                              "LogicalName":  "statuscode",
+                                              "SchemaName":  "statuscode"
+                                          },
+                                          {
+                                              "MetadataId":  "6ca26f4e-0dae-43d8-ac7c-78e914a0f76e",
+                                              "AttributeType":  "Virtual",
+                                              "LogicalName":  "statuscodename",
+                                              "SchemaName":  "statuscodeName"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.IntegerAttributeMetadata",
+                                              "MetadataId":  "9690a464-c9d9-40b4-8a7c-3668dfd78fdf",
+                                              "AttributeType":  "Integer",
+                                              "LogicalName":  "timezoneruleversionnumber",
+                                              "SchemaName":  "TimeZoneRuleVersionNumber"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.IntegerAttributeMetadata",
+                                              "MetadataId":  "72205c05-4e02-4de1-9218-d6b3687c35e0",
+                                              "AttributeType":  "Integer",
+                                              "LogicalName":  "utcconversiontimezonecode",
+                                              "SchemaName":  "UTCConversionTimeZoneCode"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.BigIntAttributeMetadata",
+                                              "MetadataId":  "d8aebded-3c68-4b54-8376-a3917c157820",
+                                              "AttributeType":  "BigInt",
+                                              "LogicalName":  "versionnumber",
+                                              "SchemaName":  "VersionNumber"
+                                          }
+                                      ],
+                       "ManyToOneRelationships":  [
+                                                      {
+                                                          "MetadataId":  "bdae620f-5fed-f111-84e9-000d3a8014e4",
+                                                          "ReferencedEntity":  "systemuser",
+                                                          "ReferencingAttribute":  "createdby",
+                                                          "ReferencingEntityNavigationPropertyName":  "createdby",
+                                                          "CascadeConfiguration":  {
+                                                                                       "Assign":  "NoCascade",
+                                                                                       "Delete":  "NoCascade",
+                                                                                       "Archive":  "NoCascade",
+                                                                                       "Merge":  "NoCascade",
+                                                                                       "Reparent":  "NoCascade",
+                                                                                       "Share":  "NoCascade",
+                                                                                       "Unshare":  "NoCascade",
+                                                                                       "RollupView":  "NoCascade"
+                                                                                   }
+                                                      },
+                                                      {
+                                                          "MetadataId":  "c3ae620f-5fed-f111-84e9-000d3a8014e4",
+                                                          "ReferencedEntity":  "systemuser",
+                                                          "ReferencingAttribute":  "createdonbehalfby",
+                                                          "ReferencingEntityNavigationPropertyName":  "createdonbehalfby",
+                                                          "CascadeConfiguration":  {
+                                                                                       "Assign":  "NoCascade",
+                                                                                       "Delete":  "NoCascade",
+                                                                                       "Archive":  "NoCascade",
+                                                                                       "Merge":  "NoCascade",
+                                                                                       "Reparent":  "NoCascade",
+                                                                                       "Share":  "NoCascade",
+                                                                                       "Unshare":  "NoCascade",
+                                                                                       "RollupView":  "NoCascade"
+                                                                                   }
+                                                      },
+                                                      {
+                                                          "MetadataId":  "caae620f-5fed-f111-84e9-000d3a8014e4",
+                                                          "ReferencedEntity":  "systemuser",
+                                                          "ReferencingAttribute":  "modifiedby",
+                                                          "ReferencingEntityNavigationPropertyName":  "modifiedby",
+                                                          "CascadeConfiguration":  {
+                                                                                       "Assign":  "NoCascade",
+                                                                                       "Delete":  "NoCascade",
+                                                                                       "Archive":  "NoCascade",
+                                                                                       "Merge":  "NoCascade",
+                                                                                       "Reparent":  "NoCascade",
+                                                                                       "Share":  "NoCascade",
+                                                                                       "Unshare":  "NoCascade",
+                                                                                       "RollupView":  "NoCascade"
+                                                                                   }
+                                                      },
+                                                      {
+                                                          "MetadataId":  "d0ae620f-5fed-f111-84e9-000d3a8014e4",
+                                                          "ReferencedEntity":  "systemuser",
+                                                          "ReferencingAttribute":  "modifiedonbehalfby",
+                                                          "ReferencingEntityNavigationPropertyName":  "modifiedonbehalfby",
+                                                          "CascadeConfiguration":  {
+                                                                                       "Assign":  "NoCascade",
+                                                                                       "Delete":  "NoCascade",
+                                                                                       "Archive":  "NoCascade",
+                                                                                       "Merge":  "NoCascade",
+                                                                                       "Reparent":  "NoCascade",
+                                                                                       "Share":  "NoCascade",
+                                                                                       "Unshare":  "NoCascade",
+                                                                                       "RollupView":  "NoCascade"
+                                                                                   }
+                                                      },
+                                                      {
+                                                          "MetadataId":  "ddae620f-5fed-f111-84e9-000d3a8014e4",
+                                                          "ReferencedEntity":  "organization",
+                                                          "ReferencingAttribute":  "organizationid",
+                                                          "ReferencingEntityNavigationPropertyName":  "organizationid",
+                                                          "CascadeConfiguration":  {
+                                                                                       "Assign":  "NoCascade",
+                                                                                       "Delete":  "NoCascade",
+                                                                                       "Archive":  "NoCascade",
+                                                                                       "Merge":  "NoCascade",
+                                                                                       "Reparent":  "NoCascade",
+                                                                                       "Share":  "NoCascade",
+                                                                                       "Unshare":  "NoCascade",
+                                                                                       "RollupView":  "NoCascade"
+                                                                                   }
+                                                      },
+                                                      {
+                                                          "MetadataId":  "32f72943-5fed-f111-84e9-000d3a8014e4",
+                                                          "ReferencedEntity":  "a365_governmentcompliance",
+                                                          "ReferencingAttribute":  "a365_complianceitem",
+                                                          "ReferencingEntityNavigationPropertyName":  "a365_ComplianceItem",
+                                                          "CascadeConfiguration":  {
+                                                                                       "Assign":  "NoCascade",
+                                                                                       "Delete":  "Restrict",
+                                                                                       "Archive":  "RemoveLink",
+                                                                                       "Merge":  "NoCascade",
+                                                                                       "Reparent":  "NoCascade",
+                                                                                       "Share":  "NoCascade",
+                                                                                       "Unshare":  "NoCascade",
+                                                                                       "RollupView":  "NoCascade"
+                                                                                   }
+                                                      },
+                                                      {
+                                                          "MetadataId":  "787d764c-60ed-f111-84e9-000d3a8014e4",
+                                                          "ReferencedEntity":  "a365_complianceevidence",
+                                                          "ReferencingAttribute":  "a365_fileevidence",
+                                                          "ReferencingEntityNavigationPropertyName":  "a365_FileEvidence",
+                                                          "CascadeConfiguration":  {
+                                                                                       "Assign":  "NoCascade",
+                                                                                       "Delete":  "Restrict",
+                                                                                       "Archive":  "RemoveLink",
+                                                                                       "Merge":  "NoCascade",
+                                                                                       "Reparent":  "NoCascade",
+                                                                                       "Share":  "NoCascade",
+                                                                                       "Unshare":  "NoCascade",
+                                                                                       "RollupView":  "NoCascade"
+                                                                                   }
+                                                      }
+                                                  ],
+                       "Keys":  [
+
+                                ]
+                   },
+                   {
+                       "@odata.context":  "https://org9a7651f0.crm5.dynamics.com/api/data/v9.2/$metadata#EntityDefinitions(MetadataId,LogicalName,SchemaName,EntitySetName,PrimaryIdAttribute,IsAuditEnabled,IsOptimisticConcurrencyEnabled,Attributes(LogicalName,SchemaName,AttributeType),ManyToOneRelationships(ReferencingAttribute,ReferencedEntity,ReferencingEntityNavigationPropertyName,CascadeConfiguration),Keys(SchemaName,KeyAttributes,EntityKeyIndexStatus))/$entity",
+                       "MetadataId":  "21632e1d-0dc6-4ef3-b52b-f837914854b5",
+                       "IsOptimisticConcurrencyEnabled":  true,
+                       "LogicalName":  "a365_ledgertransaction",
+                       "PrimaryIdAttribute":  "a365_ledgertransactionid",
+                       "SchemaName":  "a365_LedgerTransaction",
+                       "EntitySetName":  "a365_ledgertransactions",
+                       "IsAuditEnabled":  {
+                                              "Value":  true,
+                                              "CanBeChanged":  true,
+                                              "ManagedPropertyLogicalName":  "canmodifyauditsettings"
+                                          },
+                       "Attributes":  [
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.DecimalAttributeMetadata",
+                                              "MetadataId":  "9291b6d0-5ad7-f111-84ea-000d3a8014e4",
+                                              "AttributeType":  "Decimal",
+                                              "LogicalName":  "a365_amount",
+                                              "SchemaName":  "a365_Amount"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.PicklistAttributeMetadata",
+                                              "MetadataId":  "a991b6d0-5ad7-f111-84ea-000d3a8014e4",
+                                              "AttributeType":  "Picklist",
+                                              "LogicalName":  "a365_category",
+                                              "SchemaName":  "a365_Category"
+                                          },
+                                          {
+                                              "MetadataId":  "2280e156-60aa-42ad-8b97-8edfc7ce42e9",
+                                              "AttributeType":  "Virtual",
+                                              "LogicalName":  "a365_categoryname",
+                                              "SchemaName":  "a365_categoryName"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.DateTimeAttributeMetadata",
+                                              "MetadataId":  "5b3e70c3-5ad7-f111-84ea-000d3a8014e4",
+                                              "AttributeType":  "DateTime",
+                                              "LogicalName":  "a365_date",
+                                              "SchemaName":  "a365_Date"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.MemoAttributeMetadata",
+                                              "MetadataId":  "67465cd8-5ad7-f111-84ea-000d3a8014e4",
+                                              "AttributeType":  "Memo",
+                                              "LogicalName":  "a365_description",
+                                              "SchemaName":  "a365_Description"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.StringAttributeMetadata",
+                                              "MetadataId":  "8dcdebc9-5ad7-f111-84ea-000d3a8014e4",
+                                              "AttributeType":  "String",
+                                              "LogicalName":  "a365_direction",
+                                              "SchemaName":  "a365_Direction"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.BooleanAttributeMetadata",
+                                              "MetadataId":  "2f35a2e5-5ad7-f111-84ea-000d3a8014e4",
+                                              "AttributeType":  "Boolean",
+                                              "LogicalName":  "a365_historyreviewed",
+                                              "SchemaName":  "a365_HistoryReviewed"
+                                          },
+                                          {
+                                              "MetadataId":  "1e489d27-c14f-4132-8eec-5594fe4fdba4",
+                                              "AttributeType":  "Virtual",
+                                              "LogicalName":  "a365_historyreviewedname",
+                                              "SchemaName":  "a365_historyreviewedName"
+                                          },
+                                          {
+                                              "MetadataId":  "f98d6c5a-98f2-440c-836d-5279f6b711d9",
+                                              "AttributeType":  "Uniqueidentifier",
+                                              "LogicalName":  "a365_ledgertransactionid",
+                                              "SchemaName":  "a365_LedgerTransactionId"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.StringAttributeMetadata",
+                                              "MetadataId":  "60bc3061-f801-4d03-a362-7a0463a45bca",
+                                              "AttributeType":  "String",
+                                              "LogicalName":  "a365_name",
+                                              "SchemaName":  "a365_Name"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.DateTimeAttributeMetadata",
+                                              "MetadataId":  "e2cb86de-5ad7-f111-84ea-000d3a8014e4",
+                                              "AttributeType":  "DateTime",
+                                              "LogicalName":  "a365_paidsnapshot",
+                                              "SchemaName":  "a365_PaidSnapshot"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.LookupAttributeMetadata",
+                                              "MetadataId":  "a55c8fb9-bb77-49c8-896d-ea53c60f5d41",
+                                              "AttributeType":  "Lookup",
+                                              "LogicalName":  "a365_postedby",
+                                              "SchemaName":  "a365_PostedBy"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.StringAttributeMetadata",
+                                              "MetadataId":  "aec66f79-47c8-4abf-98ae-f20dcc2021c2",
+                                              "AttributeType":  "String",
+                                              "LogicalName":  "a365_postedbyname",
+                                              "SchemaName":  "a365_PostedByName"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.StringAttributeMetadata",
+                                              "MetadataId":  "67061558-76a1-4fb5-8bd0-2bec8786a809",
+                                              "AttributeType":  "String",
+                                              "LogicalName":  "a365_postedbyyominame",
+                                              "SchemaName":  "a365_PostedByYomiName"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.DateTimeAttributeMetadata",
+                                              "MetadataId":  "decb86de-5ad7-f111-84ea-000d3a8014e4",
+                                              "AttributeType":  "DateTime",
+                                              "LogicalName":  "a365_postedon",
+                                              "SchemaName":  "a365_PostedOn"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.StringAttributeMetadata",
+                                              "MetadataId":  "81cdebc9-5ad7-f111-84ea-000d3a8014e4",
+                                              "AttributeType":  "String",
+                                              "LogicalName":  "a365_receipt",
+                                              "SchemaName":  "a365_Receipt"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.StringAttributeMetadata",
+                                              "MetadataId":  "85cdebc9-5ad7-f111-84ea-000d3a8014e4",
+                                              "AttributeType":  "String",
+                                              "LogicalName":  "a365_reference",
+                                              "SchemaName":  "a365_Reference"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.LookupAttributeMetadata",
+                                              "MetadataId":  "b57508b8-691c-4a7b-b470-96826e794cb5",
+                                              "AttributeType":  "Lookup",
+                                              "LogicalName":  "a365_sourcecompliance",
+                                              "SchemaName":  "a365_SourceCompliance"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.StringAttributeMetadata",
+                                              "MetadataId":  "b5fdaeed-8b5c-4743-a63f-9a00104c717c",
+                                              "AttributeType":  "String",
+                                              "LogicalName":  "a365_sourcecompliancename",
+                                              "SchemaName":  "a365_SourceComplianceName"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.LookupAttributeMetadata",
+                                              "MetadataId":  "e381302d-d40c-4154-b1ae-afcb4fa82ccb",
+                                              "AttributeType":  "Lookup",
+                                              "LogicalName":  "a365_sourceemployee",
+                                              "SchemaName":  "a365_SourceEmployee"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.StringAttributeMetadata",
+                                              "MetadataId":  "2166f13d-0201-4cd5-a5a1-f1b954ff1aa2",
+                                              "AttributeType":  "String",
+                                              "LogicalName":  "a365_sourceemployeename",
+                                              "SchemaName":  "a365_SourceEmployeeName"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.StringAttributeMetadata",
+                                              "MetadataId":  "6a465cd8-5ad7-f111-84ea-000d3a8014e4",
+                                              "AttributeType":  "String",
+                                              "LogicalName":  "a365_sourceentry",
+                                              "SchemaName":  "a365_SourceEntry"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.StringAttributeMetadata",
+                                              "MetadataId":  "6d465cd8-5ad7-f111-84ea-000d3a8014e4",
+                                              "AttributeType":  "String",
+                                              "LogicalName":  "a365_sourcekey",
+                                              "SchemaName":  "a365_SourceKey"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.LookupAttributeMetadata",
+                                              "MetadataId":  "801391a2-85a1-4701-88e5-d3323770f0ba",
+                                              "AttributeType":  "Lookup",
+                                              "LogicalName":  "a365_sourceperiod",
+                                              "SchemaName":  "a365_SourcePeriod"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.StringAttributeMetadata",
+                                              "MetadataId":  "cc4573d9-9e27-4b9a-9872-c5e17ef7c4f6",
+                                              "AttributeType":  "String",
+                                              "LogicalName":  "a365_sourceperiodname",
+                                              "SchemaName":  "a365_SourcePeriodName"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.LookupAttributeMetadata",
+                                              "MetadataId":  "79e44810-bf51-44b4-a425-88a60d17111e",
+                                              "AttributeType":  "Lookup",
+                                              "LogicalName":  "createdby",
+                                              "SchemaName":  "CreatedBy"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.StringAttributeMetadata",
+                                              "MetadataId":  "fc8ac5c5-4505-4b40-affb-28cc9fee3067",
+                                              "AttributeType":  "String",
+                                              "LogicalName":  "createdbyname",
+                                              "SchemaName":  "CreatedByName"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.StringAttributeMetadata",
+                                              "MetadataId":  "25789608-c505-4933-8c0b-85253d8a7128",
+                                              "AttributeType":  "String",
+                                              "LogicalName":  "createdbyyominame",
+                                              "SchemaName":  "CreatedByYomiName"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.DateTimeAttributeMetadata",
+                                              "MetadataId":  "661cb7f5-87bc-4ee0-8e4c-1afcd658f812",
+                                              "AttributeType":  "DateTime",
+                                              "LogicalName":  "createdon",
+                                              "SchemaName":  "CreatedOn"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.LookupAttributeMetadata",
+                                              "MetadataId":  "0e11adaa-83d5-41a6-bdf2-1845793bddde",
+                                              "AttributeType":  "Lookup",
+                                              "LogicalName":  "createdonbehalfby",
+                                              "SchemaName":  "CreatedOnBehalfBy"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.StringAttributeMetadata",
+                                              "MetadataId":  "53a94cf3-ce70-4a81-bef3-b629e8cce3b1",
+                                              "AttributeType":  "String",
+                                              "LogicalName":  "createdonbehalfbyname",
+                                              "SchemaName":  "CreatedOnBehalfByName"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.StringAttributeMetadata",
+                                              "MetadataId":  "2dd03d7e-bed9-43fb-baa4-8953dfc0708d",
+                                              "AttributeType":  "String",
+                                              "LogicalName":  "createdonbehalfbyyominame",
+                                              "SchemaName":  "CreatedOnBehalfByYomiName"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.IntegerAttributeMetadata",
+                                              "MetadataId":  "2d0a784e-f1ec-4c35-bc34-aedf77d46d75",
+                                              "AttributeType":  "Integer",
+                                              "LogicalName":  "importsequencenumber",
+                                              "SchemaName":  "ImportSequenceNumber"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.LookupAttributeMetadata",
+                                              "MetadataId":  "3d009172-4d8d-42ab-be7e-6bfa50c33ccb",
+                                              "AttributeType":  "Lookup",
+                                              "LogicalName":  "modifiedby",
+                                              "SchemaName":  "ModifiedBy"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.StringAttributeMetadata",
+                                              "MetadataId":  "38af6ffd-1f7b-4a1a-97f2-e6f824eeb03d",
+                                              "AttributeType":  "String",
+                                              "LogicalName":  "modifiedbyname",
+                                              "SchemaName":  "ModifiedByName"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.StringAttributeMetadata",
+                                              "MetadataId":  "f58382c7-00cc-434f-a01e-eb1a0879a2ae",
+                                              "AttributeType":  "String",
+                                              "LogicalName":  "modifiedbyyominame",
+                                              "SchemaName":  "ModifiedByYomiName"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.DateTimeAttributeMetadata",
+                                              "MetadataId":  "9fd8deb0-d91f-42a2-a17e-9c2accced48a",
+                                              "AttributeType":  "DateTime",
+                                              "LogicalName":  "modifiedon",
+                                              "SchemaName":  "ModifiedOn"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.LookupAttributeMetadata",
+                                              "MetadataId":  "cdf37c0e-861b-4d74-86e9-ee46999a4e01",
+                                              "AttributeType":  "Lookup",
+                                              "LogicalName":  "modifiedonbehalfby",
+                                              "SchemaName":  "ModifiedOnBehalfBy"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.StringAttributeMetadata",
+                                              "MetadataId":  "5b0c3b94-a57e-476f-9876-70d8501f487d",
+                                              "AttributeType":  "String",
+                                              "LogicalName":  "modifiedonbehalfbyname",
+                                              "SchemaName":  "ModifiedOnBehalfByName"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.StringAttributeMetadata",
+                                              "MetadataId":  "7355075b-39c0-4355-a72d-474277305930",
+                                              "AttributeType":  "String",
+                                              "LogicalName":  "modifiedonbehalfbyyominame",
+                                              "SchemaName":  "ModifiedOnBehalfByYomiName"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.LookupAttributeMetadata",
+                                              "MetadataId":  "6bcb0ff9-f5af-421f-9ea5-6451dfd42cc2",
+                                              "AttributeType":  "Lookup",
+                                              "LogicalName":  "organizationid",
+                                              "SchemaName":  "OrganizationId"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.StringAttributeMetadata",
+                                              "MetadataId":  "018cd5bf-8e2b-4beb-a597-10a1b2b4b820",
+                                              "AttributeType":  "String",
+                                              "LogicalName":  "organizationidname",
+                                              "SchemaName":  "OrganizationIdName"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.DateTimeAttributeMetadata",
+                                              "MetadataId":  "32245848-a564-4dc5-a058-ebf21f10aa8f",
+                                              "AttributeType":  "DateTime",
+                                              "LogicalName":  "overriddencreatedon",
+                                              "SchemaName":  "OverriddenCreatedOn"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.StateAttributeMetadata",
+                                              "MetadataId":  "0ecba8b2-6cb4-434f-9279-656a35fd0c69",
+                                              "AttributeType":  "State",
+                                              "LogicalName":  "statecode",
+                                              "SchemaName":  "statecode"
+                                          },
+                                          {
+                                              "MetadataId":  "69fd16aa-70ed-4e12-85f3-e4d6afc7309a",
+                                              "AttributeType":  "Virtual",
+                                              "LogicalName":  "statecodename",
+                                              "SchemaName":  "statecodeName"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.StatusAttributeMetadata",
+                                              "MetadataId":  "5481f8c0-8bb2-41d4-840c-d97237156dcd",
+                                              "AttributeType":  "Status",
+                                              "LogicalName":  "statuscode",
+                                              "SchemaName":  "statuscode"
+                                          },
+                                          {
+                                              "MetadataId":  "5c69fe15-fd26-4132-bbe8-c2a17a724987",
+                                              "AttributeType":  "Virtual",
+                                              "LogicalName":  "statuscodename",
+                                              "SchemaName":  "statuscodeName"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.IntegerAttributeMetadata",
+                                              "MetadataId":  "87a9adc3-a41b-41a0-b2a0-2574332e831a",
+                                              "AttributeType":  "Integer",
+                                              "LogicalName":  "timezoneruleversionnumber",
+                                              "SchemaName":  "TimeZoneRuleVersionNumber"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.IntegerAttributeMetadata",
+                                              "MetadataId":  "de3675b8-0570-467e-91e2-09b642759bb3",
+                                              "AttributeType":  "Integer",
+                                              "LogicalName":  "utcconversiontimezonecode",
+                                              "SchemaName":  "UTCConversionTimeZoneCode"
+                                          },
+                                          {
+                                              "@odata.type":  "#Microsoft.Dynamics.CRM.BigIntAttributeMetadata",
+                                              "MetadataId":  "4dc94d68-c1d2-4f63-835b-df3c13c858f4",
+                                              "AttributeType":  "BigInt",
+                                              "LogicalName":  "versionnumber",
+                                              "SchemaName":  "VersionNumber"
+                                          }
+                                      ],
+                       "ManyToOneRelationships":  [
+                                                      {
+                                                          "MetadataId":  "8499c80a-5bd7-f111-84ea-000d3a8014e4",
+                                                          "ReferencedEntity":  "a365_payrollperiod",
+                                                          "ReferencingAttribute":  "a365_sourceperiod",
+                                                          "ReferencingEntityNavigationPropertyName":  "a365_SourcePeriod",
+                                                          "CascadeConfiguration":  {
+                                                                                       "Assign":  "NoCascade",
+                                                                                       "Delete":  "Restrict",
+                                                                                       "Archive":  "RemoveLink",
+                                                                                       "Merge":  "NoCascade",
+                                                                                       "Reparent":  "NoCascade",
+                                                                                       "Share":  "NoCascade",
+                                                                                       "Unshare":  "NoCascade",
+                                                                                       "RollupView":  "NoCascade"
+                                                                                   }
+                                                      },
+                                                      {
+                                                          "MetadataId":  "d9a3d610-5bd7-f111-84ea-000d3a8014e4",
+                                                          "ReferencedEntity":  "a365_employee",
+                                                          "ReferencingAttribute":  "a365_sourceemployee",
+                                                          "ReferencingEntityNavigationPropertyName":  "a365_SourceEmployee",
+                                                          "CascadeConfiguration":  {
+                                                                                       "Assign":  "NoCascade",
+                                                                                       "Delete":  "Restrict",
+                                                                                       "Archive":  "RemoveLink",
+                                                                                       "Merge":  "NoCascade",
+                                                                                       "Reparent":  "NoCascade",
+                                                                                       "Share":  "NoCascade",
+                                                                                       "Unshare":  "NoCascade",
+                                                                                       "RollupView":  "NoCascade"
+                                                                                   }
+                                                      },
+                                                      {
+                                                          "MetadataId":  "199ff716-5bd7-f111-84ea-000d3a8014e4",
+                                                          "ReferencedEntity":  "systemuser",
+                                                          "ReferencingAttribute":  "a365_postedby",
+                                                          "ReferencingEntityNavigationPropertyName":  "a365_PostedBy",
+                                                          "CascadeConfiguration":  {
+                                                                                       "Assign":  "NoCascade",
+                                                                                       "Delete":  "Restrict",
+                                                                                       "Archive":  "RemoveLink",
+                                                                                       "Merge":  "NoCascade",
+                                                                                       "Reparent":  "NoCascade",
+                                                                                       "Share":  "NoCascade",
+                                                                                       "Unshare":  "NoCascade",
+                                                                                       "RollupView":  "NoCascade"
+                                                                                   }
+                                                      },
+                                                      {
+                                                          "MetadataId":  "d3113948-5fed-f111-84e9-70a8a5036aa3",
+                                                          "ReferencedEntity":  "a365_governmentcompliance",
+                                                          "ReferencingAttribute":  "a365_sourcecompliance",
+                                                          "ReferencingEntityNavigationPropertyName":  "a365_SourceCompliance",
+                                                          "CascadeConfiguration":  {
+                                                                                       "Assign":  "NoCascade",
+                                                                                       "Delete":  "Restrict",
+                                                                                       "Archive":  "RemoveLink",
+                                                                                       "Merge":  "NoCascade",
+                                                                                       "Reparent":  "NoCascade",
+                                                                                       "Share":  "NoCascade",
+                                                                                       "Unshare":  "NoCascade",
+                                                                                       "RollupView":  "NoCascade"
+                                                                                   }
+                                                      },
+                                                      {
+                                                          "MetadataId":  "d30a6eac-362b-45b8-a7e2-1e2d3b1b3dd7",
+                                                          "ReferencedEntity":  "systemuser",
+                                                          "ReferencingAttribute":  "modifiedby",
+                                                          "ReferencingEntityNavigationPropertyName":  "modifiedby",
+                                                          "CascadeConfiguration":  {
+                                                                                       "Assign":  "NoCascade",
+                                                                                       "Delete":  "NoCascade",
+                                                                                       "Archive":  "NoCascade",
+                                                                                       "Merge":  "NoCascade",
+                                                                                       "Reparent":  "NoCascade",
+                                                                                       "Share":  "NoCascade",
+                                                                                       "Unshare":  "NoCascade",
+                                                                                       "RollupView":  "NoCascade"
+                                                                                   }
+                                                      },
+                                                      {
+                                                          "MetadataId":  "849317b5-02ff-4bae-bcd7-3c5ee2f59ccf",
+                                                          "ReferencedEntity":  "systemuser",
+                                                          "ReferencingAttribute":  "createdonbehalfby",
+                                                          "ReferencingEntityNavigationPropertyName":  "createdonbehalfby",
+                                                          "CascadeConfiguration":  {
+                                                                                       "Assign":  "NoCascade",
+                                                                                       "Delete":  "NoCascade",
+                                                                                       "Archive":  "NoCascade",
+                                                                                       "Merge":  "NoCascade",
+                                                                                       "Reparent":  "NoCascade",
+                                                                                       "Share":  "NoCascade",
+                                                                                       "Unshare":  "NoCascade",
+                                                                                       "RollupView":  "NoCascade"
+                                                                                   }
+                                                      },
+                                                      {
+                                                          "MetadataId":  "cf1be5e9-5892-4812-8c05-8cd872663709",
+                                                          "ReferencedEntity":  "organization",
+                                                          "ReferencingAttribute":  "organizationid",
+                                                          "ReferencingEntityNavigationPropertyName":  "organizationid",
+                                                          "CascadeConfiguration":  {
+                                                                                       "Assign":  "NoCascade",
+                                                                                       "Delete":  "NoCascade",
+                                                                                       "Archive":  "NoCascade",
+                                                                                       "Merge":  "NoCascade",
+                                                                                       "Reparent":  "NoCascade",
+                                                                                       "Share":  "NoCascade",
+                                                                                       "Unshare":  "NoCascade",
+                                                                                       "RollupView":  "NoCascade"
+                                                                                   }
+                                                      },
+                                                      {
+                                                          "MetadataId":  "32c86bfa-0d5d-422b-95b8-e24145010e2d",
+                                                          "ReferencedEntity":  "systemuser",
+                                                          "ReferencingAttribute":  "modifiedonbehalfby",
+                                                          "ReferencingEntityNavigationPropertyName":  "modifiedonbehalfby",
+                                                          "CascadeConfiguration":  {
+                                                                                       "Assign":  "NoCascade",
+                                                                                       "Delete":  "NoCascade",
+                                                                                       "Archive":  "NoCascade",
+                                                                                       "Merge":  "NoCascade",
+                                                                                       "Reparent":  "NoCascade",
+                                                                                       "Share":  "NoCascade",
+                                                                                       "Unshare":  "NoCascade",
+                                                                                       "RollupView":  "NoCascade"
+                                                                                   }
+                                                      },
+                                                      {
+                                                          "MetadataId":  "f94699fa-9007-4570-8849-dcec5b403e1e",
+                                                          "ReferencedEntity":  "systemuser",
+                                                          "ReferencingAttribute":  "createdby",
+                                                          "ReferencingEntityNavigationPropertyName":  "createdby",
+                                                          "CascadeConfiguration":  {
+                                                                                       "Assign":  "NoCascade",
+                                                                                       "Delete":  "NoCascade",
+                                                                                       "Archive":  "NoCascade",
+                                                                                       "Merge":  "NoCascade",
+                                                                                       "Reparent":  "NoCascade",
+                                                                                       "Share":  "NoCascade",
+                                                                                       "Unshare":  "NoCascade",
+                                                                                       "RollupView":  "NoCascade"
+                                                                                   }
+                                                      }
+                                                  ],
+                       "Keys":  [
+                                    {
+                                        "MetadataId":  "bfbf0e43-5bd7-f111-84ea-000d3a8014e4",
+                                        "SchemaName":  "a365_LedgerSourceKey",
+                                        "KeyAttributes":  [
+                                                              "a365_sourcekey"
+                                                          ],
+                                        "EntityKeyIndexStatus":  "Active"
+                                    }
+                                ]
+                   }
+               ]
+}

@@ -27,6 +27,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { useCreateEmployee, useUpdateEmployee } from "./use-employees"
+import { employeeWriteError } from "./employee-write-error"
 import { useEnvironmentUsers } from "./use-users"
 import { UserPicker } from "./user-picker"
 import { userToIdentityPrefill, type EnvironmentUser } from "./user-service"
@@ -305,7 +306,7 @@ export function EmployeeFormDialog({
             onOpenChange(false)
           },
           onError: (error) =>
-            toast.error("Unable to save employee.", { description: error.message }),
+            toast.error("Unable to save employee.", { description: employeeWriteError(error) }),
         },
       )
     } else {
@@ -315,7 +316,7 @@ export function EmployeeFormDialog({
           onOpenChange(false)
         },
         onError: (error) =>
-          toast.error("Unable to create employee.", { description: error.message }),
+          toast.error("Unable to create employee.", { description: employeeWriteError(error, true) }),
       })
     }
   }
@@ -328,7 +329,7 @@ export function EmployeeFormDialog({
           <DialogDescription>
             {isEdit
               ? "Update this employee's master data."
-              : "Add an employee. The employee number is generated automatically."}
+              : "Add an employee. The employee number is generated automatically. Saving also posts eligible leave credits for the current year and adds the employee to its existing unpaid leave conversion."}
           </DialogDescription>
         </DialogHeader>
 

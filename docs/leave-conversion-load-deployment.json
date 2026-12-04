@@ -1,0 +1,20 @@
+{
+  "BackupSHA256": "45AF8301BCDFC1E37676FD7BBAE937C08F41476C9631E52B0AF83528CD467E1B",
+  "Version": "1.0.3.16",
+  "BusinessDataWrites": "None; real loading remains behind app confirmation",
+  "Environment": "https://org9a7651f0.crm5.dynamics.com",
+  "SHA256": "DF78C60C5ACF2EFD7D1DF95EC8BC53F139F1357FC4CFBFEEBED54EF8DED665E8",
+  "Changes": "Existing Leave assembly only; no registrations/schema/roles/frontend publication",
+  "VerifiedAt": "2026-12-03T08:56:30.9291087Z",
+  "ValidationOnlyCommandProbe": "passed: invalid year rejected before writes",
+  "ExistingYearRead": "passed",
+  "Verification": {
+    "appTests": 685,
+    "appTestFiles": 63,
+    "syntheticServerChecks": 523,
+    "conversionBrowserChecks": 14,
+    "balanceCardBrowserScenarios": 3,
+    "sourceLint": "passed excluding generated artifacts/work directories",
+    "productionBuild": "passed with existing large-chunk warnings"
+  }
+}

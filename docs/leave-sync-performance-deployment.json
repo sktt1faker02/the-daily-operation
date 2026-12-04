@@ -1,0 +1,30 @@
+{
+  "BackupSHA256": "DF78C60C5ACF2EFD7D1DF95EC8BC53F139F1357FC4CFBFEEBED54EF8DED665E8",
+  "Version": "1.0.3.17",
+  "BusinessDataWrites": "Approved automatic accrual processing ran; confirmed 2026 load added one missing Active employee. Existing six rows preserved, no payments, repeat added zero.",
+  "Environment": "https://org9a7651f0.crm5.dynamics.com",
+  "SHA256": "07F07B198F7AE1FA3EEF766C35C6B3AACA9F6F1E90693BD754007BC80F0B7C10",
+  "Changes": "Existing Leave assembly only; no registrations/schema/roles/frontend publication",
+  "VerifiedAt": "2026-12-03T09:27:55.1411254Z",
+  "LiveVerification": {
+    "adminSyncCompleted": true,
+    "processedEmployees": 8,
+    "adminRepeatMs": 480,
+    "adminJobAttemptUnchanged": true,
+    "personalRepeatMs": 312,
+    "personalBalancesAndCheckpointUnchanged": true,
+    "conversionAdded": 1,
+    "conversionRowsBefore": 6,
+    "conversionRowsAfter": 7,
+    "existingRowsPreserved": true,
+    "repeatAdded": 0
+  },
+  "Checks": {
+    "appTests": 688,
+    "appTestFiles": 63,
+    "serverChecks": 533,
+    "browserScenarios": 5,
+    "sourceLint": "passed excluding generated artifacts/work directories",
+    "productionBuild": "passed with existing large-chunk warnings"
+  }
+}
