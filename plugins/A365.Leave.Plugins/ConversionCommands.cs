@@ -99,6 +99,11 @@ namespace A365.Leave.Plugins
                 frozen["a365_availablevl"] = values.AvailableVL; frozen["a365_days"] = values.Days; frozen["a365_amount"] = new Money(values.Amount);
                 caller.Update(frozen);
             }
+            // SDK calls enlist in this Custom API's transaction: a posting
+            // failure rolls back both the paid lock and every frozen amount.
+            var posting = new OrganizationRequest("a365_LedgerCommand");
+            posting["Request"] = Json.Serialize(new { command = "conversionPay", id = header.Id.ToString("D"), operationId = header.Id.ToString("D") });
+            caller.Execute(posting);
             return Year(caller.Retrieve(Header, header.Id, new ColumnSet(HeaderColumns)));
         }
         private static Entity Find(IOrganizationService caller, string table, string field, object value, string[] columns)

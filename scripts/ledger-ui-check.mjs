@@ -13,7 +13,7 @@ const rows = Array.from({ length: 53 }, (_, index) => ({
   id: `00000000-0000-0000-0000-${String(index + 1).padStart(12, "0")}`, date: "2026-11-03", receipt: index === 0 ? "0001" : "", reference: index === 0 ? "https://example.com/receipt?or=0001" : index === 1 ? "Invoice 0002" : index === 2 ? "javascript:alert(1)" : "",
   direction: index === 0 ? "credit" : "debit", amount: index === 0 ? 10000 : index === 1 ? -100 : 1,
   category: categories[index === 0 ? 6 : index === 1 ? 1 : 0].value, description: index === 0 ? "Capital deposit" : index === 1 ? "Signed payroll" : `Internet ${index}`,
-  version: "1", periodId: null, employeeId: null, entryId: null, periodName: null, reopened: false, postedOn: null, postedBy: null,
+  conversionId: index === 2 ? "10000000-0000-0000-0000-000000000001" : null, conversionName: index === 2 ? "Leave Conversion 2026" : null, version: "1", periodId: null, employeeId: null, entryId: null, periodName: null, reopened: false, postedOn: null, postedBy: null,
 }))
 const browser = await chromium.launch({ channel: "msedge", headless: true })
 const checks = []
@@ -93,6 +93,7 @@ try {
     assert.equal(await table.getByRole("link").count(), 1)
     await table.getByText("Invoice 0002", { exact: true }).waitFor()
     await table.getByText("javascript:alert(1)", { exact: true }).waitFor()
+    await table.getByText(/Leave Conversion 2026.*Paid leave conversion/).waitFor()
     assert.equal(await table.getByRole("columnheader").count(), 8)
     assert.equal(await table.locator("tbody tr").count(), 10)
     await page.getByRole("button", { name: "Next", exact: true }).click()

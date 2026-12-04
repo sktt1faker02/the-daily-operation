@@ -6,6 +6,7 @@ import { toast } from "sonner"
 import { useAccessProfile } from "@/features/payroll/hooks/use-access-profile"
 import { leaveAccessState } from "./rules"
 import { conversionService } from "./conversion-service"
+import { ledgerKeys } from "@/features/accounting/ledger/use-ledger"
 import type { ConversionLoadResult } from "./conversion-service"
 import { conversionDraft, validateConversionDraft } from "./conversion-types"
 import type { ConversionDraft, ConversionPage, ConversionRow } from "./conversion-types"
@@ -37,6 +38,7 @@ export function useLeaveConversion(year: number) {
       client.setQueryData<InfiniteData<ConversionPage>>(["leave", "conversion", "rows", year], previous => previous && ({ ...previous, pages: previous.pages.map(page => ({ ...page, transaction: value })) }))
       void client.invalidateQueries({ queryKey: ["leave", "conversion", "rows", year] })
       void client.invalidateQueries({ queryKey: ["leave", "conversion", "years"] })
+      void client.invalidateQueries({ queryKey: ledgerKeys.all })
       toast.success(`Leave conversion for ${year} marked as paid.`)
     }, onError: error => toast.error(error.message),
   })

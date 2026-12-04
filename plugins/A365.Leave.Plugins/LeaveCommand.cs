@@ -6,7 +6,7 @@ using System.Web.Script.Serialization;
 using Microsoft.Xrm.Sdk;
 using Microsoft.Xrm.Sdk.Query;
 
-[assembly: System.Reflection.AssemblyVersion("1.0.3.17")]
+[assembly: System.Reflection.AssemblyVersion("1.0.3.18")]
 
 namespace A365.Leave.Plugins
 {

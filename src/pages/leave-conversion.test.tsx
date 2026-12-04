@@ -98,6 +98,8 @@ describe("Leave Conversion", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Mark as paid" }))
     const dialog = await screen.findByRole("dialog", { name: "Mark this leave conversion Paid?" })
     expect(dialog).toHaveTextContent("2026 leave conversion has been paid out")
+    expect(dialog).toHaveTextContent("one Payroll ledger Debit per employee")
+    expect(dialog).toHaveTextContent("Payment and ledger changes commit together")
     expect(conversionService.markPaid).not.toHaveBeenCalled()
     expect(window.confirm).not.toHaveBeenCalled()
     await userEvent.click(within(dialog).getByRole("button", { name: "Mark as Paid" }))

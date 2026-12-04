@@ -7,6 +7,7 @@ export interface LedgerRow {
   periodId: string | null; employeeId: string | null; entryId: string | null;
   periodName: string | null; reopened: boolean; postedOn: string | null; postedBy: string | null;
   complianceId?: string | null; complianceName?: string | null;
+  conversionId?: string | null; conversionName?: string | null;
 }
 export interface LedgerValues { date: string; receipt: string; reference: string; direction: string; amount: string; category: string; description: string }
 export interface LedgerTotals { debit: number; credit: number; net: number; count: number }

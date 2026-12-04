@@ -119,6 +119,8 @@ try {
   assert.equal(run.state.years.at(-1).year, 2027)
   await page.getByRole("button", { name: "Mark as paid", exact: true }).click()
   const paidDialog = page.getByRole("dialog", { name: "Mark this leave conversion Paid?" })
+  assert.match(await paidDialog.textContent(), /one Payroll ledger Debit per employee/)
+  assert.match(await paidDialog.textContent(), /Payment and ledger changes commit together/)
   await paidDialog.waitFor()
   await paidDialog.getByRole("button", { name: "Cancel", exact: true }).click()
   assert.equal(run.state.requests.filter(request => request.command === "conversionMarkPaid").length, 0)

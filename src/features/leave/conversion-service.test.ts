@@ -5,6 +5,12 @@ import { ConversionError, conversionService } from "./conversion-service"
 vi.mock("@/generated/services/A365_LeaveCommandService", () => ({ A365_LeaveCommandService: { a365_LeaveCommand: vi.fn() } }))
 beforeEach(() => vi.resetAllMocks())
 
+it("surfaces safe ledger posting failures without leaking backend diagnostics", async () => {
+  const value = { id: "10000000-0000-0000-0000-000000000001", year: 2026, version: "1", paid: false }
+  vi.mocked(A365_LeaveCommandService.a365_LeaveCommand).mockRejectedValue(new Error("LEDGER: Dataverse organization auditing must be enabled.\nprivate diagnostic"))
+  await expect(conversionService.markPaid(value)).rejects.toMatchObject({ message: "Dataverse organization auditing must be enabled.", uncertain: false })
+})
+
 it("loads active employees only into the verified unpaid year and validates the result", async () => {
   const value = { id: "10000000-0000-0000-0000-000000000001", year: 2026, version: "1", paid: false }
   const result = { transaction: { ...value, version: "2" }, added: 3 }

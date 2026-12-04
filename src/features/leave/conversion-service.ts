@@ -37,7 +37,7 @@ async function command(request: Record<string, unknown>): Promise<Record<string,
     return object(JSON.parse(response.data.Response))
   } catch (error) {
     const message = error && typeof error === "object" && "message" in error ? String(error.message) : ""
-    const safe = /LEAVE: ([^"\\\r\n]+)/.exec(message)?.[1]
+    const safe = /(?:LEAVE|LEDGER): ([^"\\\r\n]+)/.exec(message)?.[1]
     if (safe?.startsWith("Unknown Leave command.")) {
       throw new ConversionError("Leave Conversion is unavailable because its server update has not been deployed. Ask your administrator to deploy the updated Leave plugin and conversion write guards, then retry.", false)
     }

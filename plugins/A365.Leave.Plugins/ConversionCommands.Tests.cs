@@ -19,7 +19,8 @@ public static class ConversionCommandsTests
         public readonly Dictionary<Guid, Entity> Store = new Dictionary<Guid, Entity>();
         public readonly List<string> Writes = new List<string>();
         public RemoteExecutionContext Context;
-        public bool Admin = true, Conflict, FailDetail;
+        public bool Admin = true, Conflict, FailDetail, FailLedger;
+        public int LedgerCalls;
         private readonly Dictionary<Guid, Entity> Coordination = new Dictionary<Guid, Entity>();
         private long version = 1;
         private sealed class GuardServices : IServiceProvider {
@@ -52,6 +53,14 @@ public static class ConversionCommandsTests
             result["versionnumber"] = version++; Writes.Add("Update:" + row.LogicalName);
         }
         public OrganizationResponse Execute(OrganizationRequest value) {
+            if (value.RequestName == "a365_LedgerCommand") {
+                var posting = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>((string)value["Request"]);
+                Check((string)posting["command"] == "conversionPay" && (string)posting["operationId"] == (string)posting["id"], "stable ledger posting identity");
+                Check(Store.Values.Where(r => r.LogicalName == Header).All(r => r.GetAttributeValue<OptionSetValue>("statecode").Value == 1), "ledger called after freezing paid snapshot");
+                LedgerCalls++;
+                if (FailLedger) throw new InvalidPluginExecutionException("LEDGER: Synthetic posting failure.");
+                return new OrganizationResponse();
+            }
             var update = value as UpdateRequest;
             Check(update != null && update.ConcurrencyBehavior == ConcurrencyBehavior.IfRowVersionMatches, "optimistic concurrency required");
             if (Conflict || update.Target.RowVersion != Store[update.Target.Id]["versionnumber"].ToString()) throw new InvalidPluginExecutionException("Concurrent transaction changed");
@@ -187,6 +196,12 @@ public static class ConversionCommandsTests
         Check(payment.Writes.Count == paymentWrites + 4 && payment.Writes.Count(w => w == "Update:" + Detail) == 3, "mark paid freezes three effective employee snapshots and header");
         Run(payment, new { command = "conversionMarkPaid", year = year, operationId = paymentId, version = paymentVersion });
         Check(payment.Writes.Count == paymentWrites + 4, "uncertain payment retry is a no-op");
+        Check(payment.LedgerCalls == 1, "paid retry cannot duplicate or overwrite ledger entries");
+        var ledgerFailure = Seed(); string failureId = Guid.NewGuid().ToString("D");
+        Run(ledgerFailure, new { command = "conversionCreate", year = year, operationId = failureId });
+        ledgerFailure.FailLedger = true;
+        Reject(ledgerFailure, new { command = "conversionMarkPaid", year = year, operationId = failureId, version = ledgerFailure.Store[Guid.Parse(failureId)]["versionnumber"].ToString() });
+        Check(ledgerFailure.LedgerCalls == 1 && ledgerFailure.Context.OutputParameters.Count == 0, "ledger failure propagates without a paid success response; platform must roll back transaction");
         Reject(payment, new { command = "conversionSave", year = year, operationId = paymentId, version = paymentHeader["versionnumber"].ToString(), changes = new[] { change } });
         Check(payment.Writes.Count == paymentWrites + 4, "paid year rejects all saves before writes");
         var paidPage = Run(payment, new { command = "conversionRows", year = year });

@@ -10,7 +10,7 @@ using Microsoft.Xrm.Sdk.Query;
 using Microsoft.Xrm.Sdk.Messages;
 using Microsoft.Xrm.Sdk.Metadata;
 
-[assembly: System.Reflection.AssemblyVersion("1.0.0.5")]
+[assembly: System.Reflection.AssemblyVersion("1.0.0.6")]
 namespace A365.Ledger.Plugins
 {
     public sealed partial class Request
@@ -119,6 +119,7 @@ namespace A365.Ledger.Plugins
                     caller.Delete(Table, row.Id); result = new { id = row.Id.ToString("D") };
                 }
                 else if (request.command == "pay") result = Pay(request, context, caller, categories);
+                else if (request.command == "conversionPay") result = PayConversion(request, context, caller, categories);
                 else if (request.command.StartsWith("compliance", StringComparison.Ordinal)) result = ComplianceWrite(request, context, caller, system, categories);
                 else if (request.command == "link" || request.command == "reviewManual") result = Link(request, caller, categories);
                 else if (request.command == "historyStart")
@@ -231,7 +232,7 @@ namespace A365.Ledger.Plugins
         {
             var existing = string.IsNullOrEmpty(request.id) ? null : Required(caller, Table, Rules.Id(request.id));
             if (existing != null) MatchVersion(existing, request.version);
-            bool linked = existing != null && (existing.Contains("a365_sourceperiod") || existing.Contains("a365_sourcecompliance"));
+            bool linked = existing != null && (existing.Contains("a365_sourceperiod") || existing.Contains("a365_sourcecompliance") || IsConversion(existing));
             int category;
             if (!int.TryParse(request.category, out category) || !categories.ContainsValue(category)) Rules.Fail("Select a valid Chart of Account.");
             if (request.direction != "debit" && request.direction != "credit") Rules.Fail("Select Money out or Money in.");
@@ -305,10 +306,13 @@ namespace A365.Ledger.Plugins
             var period = periodRef == null ? null : Required(caller, "a365_payrollperiod", periodRef.Id);
             var complianceRef = row.GetAttributeValue<EntityReference>("a365_sourcecompliance");
             var compliance = complianceRef == null ? null : Required(caller, Compliance, complianceRef.Id);
+            var conversionId = ConversionId(row);
+            var conversion = conversionId == Guid.Empty ? null : Required(caller, "a365_leaveconversionyear", conversionId);
             return new { id = row.Id.ToString("D"), date = Rules.Iso(row.GetAttributeValue<DateTime>("a365_date")), receipt = row.GetAttributeValue<string>("a365_receipt") ?? "", reference = row.GetAttributeValue<string>("a365_reference") ?? "",
                 direction = row.GetAttributeValue<string>("a365_direction"), amount = row.GetAttributeValue<decimal>("a365_amount"), category = row.GetAttributeValue<OptionSetValue>("a365_category").Value, description = row.GetAttributeValue<string>("a365_description"), version = Version(row),
                 periodId = periodRef == null ? null : periodRef.Id.ToString("D"), employeeId = row.GetAttributeValue<EntityReference>("a365_sourceemployee") == null ? null : row.GetAttributeValue<EntityReference>("a365_sourceemployee").Id.ToString("D"), entryId = row.GetAttributeValue<string>("a365_sourceentry"),
                 complianceId = complianceRef == null ? null : complianceRef.Id.ToString("D"), complianceName = compliance == null ? null : compliance.GetAttributeValue<string>("a365_name"),
+                conversionId = conversion == null ? null : conversion.Id.ToString("D"), conversionName = conversion == null ? null : conversion.GetAttributeValue<string>("a365_name"),
                 periodName = period == null ? null : period.GetAttributeValue<string>("a365_name"), reopened = compliance != null ? ComplianceStatus(compliance) == CompliancePending : period != null && period.GetAttributeValue<OptionSetValue>("a365_payrollstatus").Value != Rules.Locked && period.GetAttributeValue<OptionSetValue>("a365_payrollstatus").Value != Rules.Paid,
                 postedOn = row.Contains("a365_postedon") ? row.GetAttributeValue<DateTime>("a365_postedon").ToString("o") : null, postedBy = row.GetAttributeValue<EntityReference>("a365_postedby") == null ? null : row.GetAttributeValue<EntityReference>("a365_postedby").Id.ToString("D") };
         }
@@ -377,7 +381,7 @@ namespace A365.Ledger.Plugins
             manualFilter.AddCondition("a365_sourceperiod", ConditionOperator.Null);
             manualFilter.AddCondition("a365_sourcecompliance", ConditionOperator.Null);
             var review = new FilterExpression(LogicalOperator.Or); review.AddCondition("a365_historyreviewed", ConditionOperator.Null); review.AddCondition("a365_historyreviewed", ConditionOperator.Equal, false); manualFilter.AddFilter(review);
-            data.Manual = Read(caller, Table, manualFilter);
+            data.Manual = Read(caller, Table, manualFilter).Where(row => !IsConversion(row)).ToList();
             var paid = new FilterExpression(LogicalOperator.Or); paid.AddCondition("a365_payrollstatus", ConditionOperator.Equal, Rules.Paid); paid.AddCondition("a365_payrollstatus", ConditionOperator.Equal, Rules.Locked);
             var periods = Read(caller, "a365_payrollperiod", paid);
             if (periods.Count > 200) Rules.Fail("History preview exceeds the verified 200-period limit. Contact your administrator for paged staging.");
@@ -415,7 +419,7 @@ namespace A365.Ledger.Plugins
         private static object Link(Request request, IOrganizationService caller, Dictionary<string, int> categories)
         {
             var row = Required(caller, Table, Rules.Id(request.id)); MatchVersion(row, request.version);
-            if (row.Contains("a365_sourceperiod") || row.Contains("a365_sourcecompliance") || row.GetAttributeValue<OptionSetValue>("a365_category").Value != categories["Payroll"]) Rules.Fail("Only unlinked manual Payroll rows can be reviewed.");
+            if (row.Contains("a365_sourceperiod") || row.Contains("a365_sourcecompliance") || IsConversion(row) || row.GetAttributeValue<OptionSetValue>("a365_category").Value != categories["Payroll"]) Rules.Fail("Only unlinked manual Payroll rows can be reviewed.");
             var update = new Entity(Table, row.Id);
             if (request.command == "reviewManual") update["a365_historyreviewed"] = true;
             else
@@ -437,7 +441,7 @@ namespace A365.Ledger.Plugins
             var filter = Where("a365_category", categories["Payroll"]); filter.AddCondition("a365_sourceperiod", ConditionOperator.Null);
             filter.AddCondition("a365_sourcecompliance", ConditionOperator.Null);
             var review = new FilterExpression(LogicalOperator.Or); review.AddCondition("a365_historyreviewed", ConditionOperator.Null); review.AddCondition("a365_historyreviewed", ConditionOperator.Equal, false); filter.AddFilter(review);
-            if (Read(caller, Table, filter).Count != 0) Rules.Fail("Review unlinked manual Payroll rows before historical posting.");
+            if (Read(caller, Table, filter).Any(row => !IsConversion(row))) Rules.Fail("Review unlinked manual Payroll rows before historical posting.");
             var period = Required(caller, "a365_payrollperiod", work.GetAttributeValue<EntityReference>("a365_period").Id);
             var status = period.GetAttributeValue<OptionSetValue>("a365_payrollstatus").Value;
             if ((status != Rules.Paid && status != Rules.Locked) || !period.Contains("a365_paidon") || period.GetAttributeValue<DateTime>("a365_paidon").Year < 1900) Rules.Fail("The source is no longer paid with a valid Paid On date. Review it before retrying.");
