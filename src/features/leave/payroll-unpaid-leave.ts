@@ -14,7 +14,8 @@ function workdays(start: string, end: string): number {
   while (true) {
     const iso = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`
     if (iso > end) break
-    if (!policy.calendars.some(calendar => calendar.year === day.getFullYear() && calendar.complete)) {
+    if (!policy.calendars.some(calendar => calendar.year === day.getFullYear() &&
+      (calendar.complete || (calendar.year === 2027 && "allowRequests" in calendar && calendar.allowRequests === true)))) {
       throw new Error("The holiday calendar is incomplete for this payroll cutoff.")
     }
     if (day.getDay() !== 0 && day.getDay() !== 6 && !holidays.has(iso)) total++

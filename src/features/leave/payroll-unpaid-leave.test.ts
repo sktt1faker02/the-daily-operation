@@ -7,6 +7,16 @@ const id = "10000000-0000-0000-0000-000000000001"
 const row = (overrides: Partial<PayrollLeave> = {}): PayrollLeave => ({ a365_leaveid: "leave-1", _a365_employee_value: id, a365_startdate: "2026-10-22", a365_enddate: "2026-10-23", a365_days: 2, a365_leavestatus: 749910000, a365_benefit: 749910001, ...overrides })
 beforeEach(() => vi.clearAllMocks())
 describe("unpaidLeaveDaysForPeriod", () => {
+  it("uses confirmed 2027 holidays while allowing ordinary and special working days", () => {
+    const pending = row({ a365_startdate: "2027-03-24", a365_enddate: "2027-03-29", a365_days: 2 })
+    expect(unpaidLeaveDaysForPeriod([pending], id, "2027-03-16", "2027-03-31")).toBe(2)
+    const working = row({ a365_startdate: "2027-02-25", a365_enddate: "2027-02-25", a365_days: 1 })
+    expect(unpaidLeaveDaysForPeriod([working], id, "2027-02-16", "2027-02-28")).toBe(1)
+  })
+  it("still blocks legacy allocations in unconfigured years", () => {
+    const unconfigured = row({ a365_startdate: "2028-01-03", a365_enddate: "2028-01-03", a365_days: 1 })
+    expect(() => unpaidLeaveDaysForPeriod([unconfigured], id, "2028-01-01", "2028-01-15")).toThrow("calendar is incomplete")
+  })
   it("uses the saved unpaid half of a manually split full day without reapplying credits", () => {
     const split = row({ a365_startdate: "2026-10-22", a365_enddate: "2026-10-22", a365_days: 1, a365_benefit: 749910002, a365_paiddays: 0.5, a365_unpaiddays: 0.5,
       a365_allocationjson: JSON.stringify({ version: 1, manualPaidDays: 0.5, days: [{ date: "2026-10-22", paidDays: 0.5, unpaidDays: 0.5 }] }) })

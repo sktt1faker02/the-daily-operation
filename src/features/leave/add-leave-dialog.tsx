@@ -118,6 +118,7 @@ function EntryForm({ onClose, onBlockedChange }: { onClose: () => void; onBlocke
 
     <section aria-label="Credit preview" className="space-y-3 rounded-md border p-4">
       <h3 className="text-sm font-medium">Credit preview</h3>
+      {preview.isSuccess && preview.data.calendarWarning && <p role="note" aria-label="Pending holiday declarations" className="rounded-md border bg-muted/30 p-3 text-sm">{preview.data.calendarWarning}</p>}
       {preview.data && !preview.isError && <p className="text-xs text-muted-foreground">Balance period: {formatLeaveDate(preview.data.periodStart)} – {formatLeaveDate(preview.data.periodEnd)}</p>}
       {!values.employee ? <p className="text-sm text-muted-foreground">Select an employee to view their recorded credits.</p>
         : errors.manualPaidDays ? <p className="text-sm text-muted-foreground">Enter valid Paid days to preview the paid/unpaid split.</p>

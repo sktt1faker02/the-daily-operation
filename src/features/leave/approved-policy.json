@@ -4,13 +4,14 @@
   "holidayScope": "Philippines nationwide",
   "calendars": [
     { "year": 2026, "complete": true },
-    { "year": 2027, "complete": false }
+    { "year": 2027, "complete": false, "allowRequests": true }
   ],
   "sources": [
     "https://newsinfo.inquirer.net/2104754/list-2026-regular-holidays-special-non-working-days/amp",
     "https://newsinfo.inquirer.net/2194783/palace-declares-march-20-2026-a-regular-holiday-for-eidl-fitr",
     "https://newsinfo.inquirer.net/2232380/palace-on-eidl-adha",
-    "https://lawphil.net/executive/proc/proc2026/proc_1427_2026.html"
+    "https://lawphil.net/executive/proc/proc2026/proc_1427_2026.html",
+    "https://pco.gov.ph/news_releases/pbbm-declares-2027-regular-and-special-holidays/"
   ],
   "holidays": [
     { "date": "2026-01-01", "name": "New Year's Day" },

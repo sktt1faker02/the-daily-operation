@@ -38,7 +38,7 @@ async function scenario(name, role = "admin", width = 1280) {
         async preview(values){
           const complete=Boolean(values.startDate&&values.endDate&&values.leaveType&&values.benefit); const days=values.halfDay?0.5:1;
           const manual=values.manualPaidDays!==undefined; const paid=manual?Number(values.manualPaidDays):values.benefit==='749910000'?days:0;
-          return {policyVersion:'2026-10-22.1',periodStart:'2026-04-01',periodEnd:'2027-03-31',VL:7.5,SL:5,pendingVL:0,pendingSL:0,allocationVersion:1,paidDays:complete?paid:null,unpaidDays:complete?days-paid:null,allocation:complete&&manual?[{date:values.startDate,paidDays:paid,unpaidDays:days-paid}]:null,days:complete?days:null,benefit:complete?(paid===0?749910001:paid===days?749910000:749910002):null,pool:complete?(values.leaveType==='749910001'?'SL':'VL'):null};
+          return {policyVersion:'2026-10-22.1',periodStart:'2026-04-01',periodEnd:'2027-03-31',calendarWarning:complete&&values.startDate.startsWith('2027-')?"The 2027 Philippine holiday calendar is awaiting Eid'l Fitr and Eid'l Adha proclamations. Leave uses currently confirmed holidays. Review affected requests after the dates are announced.":null,VL:7.5,SL:5,pendingVL:0,pendingSL:0,allocationVersion:1,paidDays:complete?paid:null,unpaidDays:complete?days-paid:null,allocation:complete&&manual?[{date:values.startDate,paidDays:paid,unpaidDays:days-paid}]:null,days:complete?days:null,benefit:complete?(paid===0?749910001:paid===days?749910000:749910002):null,pool:complete?(values.leaveType==='749910001'?'SL':'VL'):null};
         },
         async submit(values,id,reviewed,onCommitted){window.leaveSubmitted={values,reviewed};onCommitted?.();return {record:{...${JSON.stringify(leave)},a365_leaveid:id,a365_leavestatus:749910000},notification:'failed'};},
         async notify(){return 'accepted';}
@@ -71,6 +71,32 @@ async function scenario(name, role = "admin", width = 1280) {
 }
 
 try {
+  for (const width of [1280, 390]) {
+    const run = await scenario("pending-holidays", "admin", width), page = run.page
+    await page.getByRole("button", { name: "Add Leave", exact: true }).click()
+    const dialog = page.getByRole("dialog", { name: "Add Leave", exact: true })
+    await dialog.getByRole("combobox", { name: "Employee", exact: true }).click()
+    await page.getByRole("option", { name: /Test Employee/ }).click()
+    await dialog.getByLabel("Start Date", { exact: true }).fill("2027-02-25")
+    await dialog.getByRole("combobox", { name: "Leave Type", exact: true }).click()
+    await page.getByRole("option", { name: "VL", exact: true }).click()
+    await dialog.getByRole("combobox", { name: "Benefit", exact: true }).click()
+    await page.getByRole("option", { name: "Paid", exact: true }).click()
+    const warning = dialog.getByRole("note", { name: "Pending holiday declarations" })
+    await warning.waitFor()
+    assert.match(await warning.innerText(), /Eid'l Fitr and Eid'l Adha/)
+    await dialog.getByLabel("Start Date", { exact: true }).fill("2026-10-23")
+    await warning.waitFor({ state: "hidden" })
+    await dialog.getByLabel("Start Date", { exact: true }).fill("2027-02-25")
+    await warning.waitFor()
+    await dialog.getByRole("button", { name: "Submit", exact: true }).click()
+    await dialog.waitFor({ state: "hidden" })
+    assert.equal(await page.evaluate(() => window.leaveSubmitted.values.startDate), "2027-02-25")
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+    assert.deepEqual(run.errors, [])
+    checks += 5
+    await run.context.close()
+  }
   for (const width of [1280, 390]) {
     const splitRun = await scenario("manual-split", "admin", width), splitPage = splitRun.page
     await splitPage.getByRole("button", { name: "Add Leave", exact: true }).click()

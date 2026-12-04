@@ -10,6 +10,7 @@ import type { LeaveRecord } from "./types"
 import { leaveAllocation, type AllocatedDay } from "./allocation"
 
 export interface PostingPreview {
+  calendarWarning?: string | null
   policyVersion: string
   periodStart: string
   periodEnd: string
@@ -139,6 +140,7 @@ export const postingService = {
     if (["VL", "SL", "pendingVL", "pendingSL"].some(key => typeof response[key] !== "number" || !Number.isFinite(response[key])) || typeof response.periodStart !== "string" || typeof response.periodEnd !== "string" || (response.days !== null && typeof response.days !== "number")) {
       throw new LeavePostingError("Complete period credits could not be verified. Refresh the preview.", false)
     }
+    if (response.calendarWarning !== undefined && response.calendarWarning !== null && typeof response.calendarWarning !== "string") throw new LeavePostingError("The holiday calendar status could not be verified. Refresh the preview.", false)
     if (values.halfDay && complete && response.days !== 0.5) throw new LeavePostingError("The Leave server update for half-day leave is required. Contact your administrator.", false)
     if (manual !== undefined && complete && (response.manualPaidDays !== manual || response.paidDays !== manual)) throw new LeavePostingError("The Leave server update for a specified paid/unpaid split is required. Refresh the preview before saving.", false)
     if (response.days !== null) {

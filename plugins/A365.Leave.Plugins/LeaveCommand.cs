@@ -6,7 +6,7 @@ using System.Web.Script.Serialization;
 using Microsoft.Xrm.Sdk;
 using Microsoft.Xrm.Sdk.Query;
 
-[assembly: System.Reflection.AssemblyVersion("1.0.3.22")]
+[assembly: System.Reflection.AssemblyVersion("1.0.3.23")]
 
 namespace A365.Leave.Plugins
 {
@@ -37,7 +37,7 @@ namespace A365.Leave.Plugins
         public ConversionChange[] changes { get; set; }
     }
     public sealed class Holiday { public string date { get; set; } public string name { get; set; } }
-    public sealed class Coverage { public int year { get; set; } public bool complete { get; set; } }
+    public sealed class Coverage { public int year { get; set; } public bool complete { get; set; } public bool allowRequests { get; set; } }
     public sealed class AllocatedDay
     {
         public string date { get; set; }
@@ -83,6 +83,17 @@ namespace A365.Leave.Plugins
                 ? CalendarPeriodEffective.AddDays(-1) : end;
         }
         public static decimal Accrual(int number) { return Math.Round(10m * number / 12m, 2, MidpointRounding.AwayFromZero) - Math.Round(10m * (number - 1) / 12m, 2, MidpointRounding.AwayFromZero); }
+        public static bool CalendarAllowsRequests(Coverage calendar)
+        {
+            return calendar != null && (calendar.complete || (calendar.year == 2027 && calendar.allowRequests));
+        }
+        public static string CalendarWarning(DateTime start, DateTime end, Policy policy)
+        {
+            return policy.calendars.Any(calendar => calendar.year >= start.Year && calendar.year <= end.Year &&
+                !calendar.complete && CalendarAllowsRequests(calendar))
+                ? "The 2027 Philippine holiday calendar is awaiting Eid'l Fitr and Eid'l Adha proclamations. Leave uses currently confirmed holidays. Review affected requests after the dates are announced."
+                : null;
+        }
         public static decimal Days(DateTime start, DateTime end, Policy policy, bool halfDay = false)
         {
             if (halfDay && start != end) Rules.Fail("Half-day leave must start and end on the same date.");
@@ -94,7 +105,7 @@ namespace A365.Leave.Plugins
             decimal total = 0;
             for (var day = start; day <= end; day = day.AddDays(1))
             {
-                if (!policy.calendars.Any(c => c.year == day.Year && c.complete)) Fail("The holiday calendar for this year is incomplete; pending Eid declarations must be verified first.");
+                if (!policy.calendars.Any(c => c.year == day.Year && CalendarAllowsRequests(c))) Fail("The holiday calendar for this year is incomplete; pending declarations must be verified first.");
                 if (!Weekend(day) && !holidays.ContainsKey(Iso(day))) total++;
             }
             if (total <= 0) Fail("Select at least one workday.");
@@ -249,7 +260,7 @@ namespace A365.Leave.Plugins
             int pool = request.leaveType == 749910001 ? 749910001 : 749910000;
             var allocation = Rules.Allocate(request.benefit, pool == 749910000 ? vl : sl, start, end, policy, request.halfDay, request.manualPaidDays);
             int benefit = allocation.Benefit;
-            if (request.command == "preview") return new { policyVersion = policy.version, periodStart = Rules.Iso(period), periodEnd = Rules.Iso(Rules.PeriodEnd(period)), VL = vl, SL = sl, pendingVL = vl-postedVL, pendingSL = sl-postedSL, days = (decimal?)days, benefit = (int?)benefit, pool = pool == 749910000 ? "VL" : "SL", allocationVersion = 1, paidDays = (decimal?)allocation.PaidDays, unpaidDays = (decimal?)allocation.UnpaidDays, manualPaidDays = request.manualPaidDays, allocation = allocation.days };
+            if (request.command == "preview") return new { policyVersion = policy.version, periodStart = Rules.Iso(period), periodEnd = Rules.Iso(Rules.PeriodEnd(period)), VL = vl, SL = sl, pendingVL = vl-postedVL, pendingSL = sl-postedSL, days = (decimal?)days, benefit = (int?)benefit, pool = pool == 749910000 ? "VL" : "SL", allocationVersion = 1, paidDays = (decimal?)allocation.PaidDays, unpaidDays = (decimal?)allocation.UnpaidDays, manualPaidDays = request.manualPaidDays, allocation = allocation.days, calendarWarning = Rules.CalendarWarning(start, end, policy) };
             if (request.expectedPaidDays != allocation.PaidDays || request.expectedUnpaidDays != allocation.UnpaidDays)
                 Rules.Fail("The paid/unpaid breakdown changed. Refresh the credit preview and review it before submitting again.");
 

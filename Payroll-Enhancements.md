@@ -6,6 +6,25 @@ planning; keep dated implementation history here.
 
 ## Change Log
 
+### 2026-12-04 - Allow 2027 Leave with pending-Eid warning
+
+Owner authorized 2027 requests using confirmed Philippine holidays while
+Eid'l Fitr/Adha declarations remain pending. Added a 2027-only `allowRequests`
+calendar option, preserving `complete: false`, and a server-driven preview
+warning. Confirmed holidays/weekends remain excluded; February 25 remains a
+working day. Unknown/incomplete 2028+ years stay blocked. Saved allocations and
+current balance-period rules are preserved.
+
+Changed approved policy, server rules/preview, Add Leave, preview transport,
+legacy Payroll fallback and targeted rule/service/browser checks. Added a
+preview-first, ETag-protected existing-policy update for pipeline targets; no
+schema, role or historical-record changes. All 713 app tests, 655 server checks,
+104 browser checks, lint and build pass. Published Leave 1.0.3.23 and the Code App
+to Dev and verified the assembly hash and active policy's 2027 flag. The owner's
+pipeline target still needs that configuration flag after promotion.
+Verification and release results:
+[2027 calendar follow-up](docs/leave-holiday-calendar.md).
+
 ### 2026-12-04 - Repair employee regularization context validation
 
 Fixed the Leave handler's assumption that the immediate parent always supplies

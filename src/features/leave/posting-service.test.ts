@@ -25,6 +25,15 @@ beforeEach(() => {
 })
 
 describe("Transactional Leave client boundary", () => {
+  it("retains an authoritative pending-holiday warning from the server", async () => {
+    const warning = "The 2027 holiday calendar is awaiting Eid proclamations."
+    vi.mocked(A365_LeaveCommandService.a365_LeaveCommand).mockResolvedValueOnce(success({ allocationVersion: 1, VL: 5, SL: 5, pendingVL: 0, pendingSL: 0, periodStart: "2027-01-01", periodEnd: "2027-12-31", days: null, calendarWarning: warning }))
+    expect((await postingService.preview({ ...values, startDate: "", endDate: "" })).calendarWarning).toBe(warning)
+  })
+  it("rejects an invalid holiday-warning response", async () => {
+    vi.mocked(A365_LeaveCommandService.a365_LeaveCommand).mockResolvedValueOnce(success({ allocationVersion: 1, VL: 5, SL: 5, pendingVL: 0, pendingSL: 0, periodStart: "2027-01-01", periodEnd: "2027-12-31", days: null, calendarWarning: {} }))
+    await expect(postingService.preview({ ...values, startDate: "", endDate: "" })).rejects.toThrow("calendar status")
+  })
   const splitPreview = { policyVersion: "2026-10-22.1", periodStart: "2026-01-01", periodEnd: "2026-12-31", VL: 7.5, SL: 5, pendingVL: 0, pendingSL: 0, allocationVersion: 1,
     days: 1, benefit: 749910002, pool: "VL", paidDays: 0.5, unpaidDays: 0.5, manualPaidDays: 0.5, allocation: [{ date: values.startDate, paidDays: 0.5, unpaidDays: 0.5 }] }
   it("sends manual paid amount separately from the reviewed split and verifies saved mode", async () => {

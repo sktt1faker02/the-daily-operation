@@ -26,7 +26,26 @@ Assert-LeaveRejected { [A365.Leave.Plugins.Rules]::Days([datetime]'2026-10-23', 
 Assert-LeaveRule ([A365.Leave.Plugins.Rules]::Days([datetime]'2026-03-31', [datetime]'2026-04-01', $leavePolicy)) 2d
 Assert-LeaveRule ([A365.Leave.Plugins.Rules]::Days([datetime]'2026-01-06', [datetime]'2026-01-06', $leavePolicy, $true)) 0.5d
 Assert-LeaveRejected { [A365.Leave.Plugins.Rules]::Days([datetime]'2026-12-31', [datetime]'2027-01-01', $leavePolicy) }
+Assert-LeaveRule ([A365.Leave.Plugins.Rules]::Days([datetime]'2027-02-01', [datetime]'2027-02-01', $leavePolicy)) 1d
+Assert-LeaveRule ([A365.Leave.Plugins.Rules]::Days([datetime]'2027-02-25', [datetime]'2027-02-25', $leavePolicy)) 1d
+Assert-LeaveRule ([A365.Leave.Plugins.Rules]::Days([datetime]'2027-02-25', [datetime]'2027-02-25', $leavePolicy, $true)) 0.5d
+Assert-LeaveRule ([A365.Leave.Plugins.Rules]::Days([datetime]'2027-03-24', [datetime]'2027-03-29', $leavePolicy)) 2d
+Assert-LeaveRejected { [A365.Leave.Plugins.Rules]::Days([datetime]'2027-03-25', [datetime]'2027-03-25', $leavePolicy) }
+Assert-LeaveRejected { [A365.Leave.Plugins.Rules]::Days([datetime]'2027-03-27', [datetime]'2027-03-29', $leavePolicy) }
+Assert-LeaveRejected { [A365.Leave.Plugins.Rules]::Days([datetime]'2028-01-03', [datetime]'2028-01-03', $leavePolicy) }
+$calendarWarning = [A365.Leave.Plugins.Rules]::CalendarWarning([datetime]'2027-02-01', [datetime]'2027-02-01', $leavePolicy)
+Assert-LeaveRule ($calendarWarning.Contains("Eid'l Fitr") -and $calendarWarning.Contains("Eid'l Adha")) $true
+Assert-LeaveRule ([A365.Leave.Plugins.Rules]::CalendarWarning([datetime]'2026-02-25', [datetime]'2026-02-25', $leavePolicy)) $null
+$pendingCalendar = $leavePolicy.calendars | Where-Object year -eq 2027
+$pendingCalendar.allowRequests = $false
 Assert-LeaveRejected { [A365.Leave.Plugins.Rules]::Days([datetime]'2027-02-01', [datetime]'2027-02-01', $leavePolicy) }
+$pendingCalendar.allowRequests = $true
+$pendingCalendar.complete = $true
+Assert-LeaveRule ([A365.Leave.Plugins.Rules]::CalendarWarning([datetime]'2027-02-01', [datetime]'2027-02-01', $leavePolicy)) $null
+$pendingCalendar.complete = $false
+$unapprovedCalendar = New-Object A365.Leave.Plugins.Coverage
+$unapprovedCalendar.year = 2028; $unapprovedCalendar.allowRequests = $true
+Assert-LeaveRule ([A365.Leave.Plugins.Rules]::CalendarAllowsRequests($unapprovedCalendar)) $false
 $leaveAccrued = 0d
 1..12 | ForEach-Object { $leaveAccrued += [A365.Leave.Plugins.Rules]::Accrual($_) }
 Assert-LeaveRule $leaveAccrued 10d
