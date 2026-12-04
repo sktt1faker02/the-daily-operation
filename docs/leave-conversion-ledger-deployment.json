@@ -1,0 +1,61 @@
+{
+  "BackupDirectory": "C:\\Users\\Jomari\\the-daily-operation\\scripts\\ledger\\.work\\conversion-release\\20261204-074335",
+  "AppDeployment": "Succeeded",
+  "EnvironmentId": "b58b083e-d27d-eabd-a143-2a49dcb9d89a",
+  "Environment": "https://org9a7651f0.crm5.dynamics.com",
+  "Assemblies": [
+    {
+      "Id": "1d8034c7-e2cd-f111-a05a-000d3a8014e4",
+      "Name": "A365.Leave.Plugins",
+      "SHA256": "A1DB7006C55466719052DBE12BBEBD6A2B2EB7E80B824858453650501AFD9855",
+      "BackupSHA256": "988A272DE0FD62D47E23D4033CEBE843ECBD876DBD15F36197ACB9C14C8F1AA7",
+      "Version": "1.0.3.21",
+      "PreviousVersion": "1.0.3.20"
+    }
+  ],
+  "Scope": "Existing assemblies only; no schema, role, registration, payment or history changes",
+  "OrganizationId": "fe0edb27-c4a6-f111-aaa0-002248ed6f85",
+  "VerifiedAt": "2026-12-04T07:43:46.5884695Z",
+  "Feature": "Atomic paid conversion VL deductions with retained Unlock consumption and difference-only corrections",
+  "AppId": "d4f0731a-e91a-40d4-ac0b-3f7e2400fa0f",
+  "AppUrl": "https://apps.powerapps.com/play/e/b58b083e-d27d-eabd-a143-2a49dcb9d89a/app/d4f0731a-e91a-40d4-ac0b-3f7e2400fa0f",
+  "AccountingLedgerBackend": "Unchanged at 1.0.0.8",
+  "Tests": {
+    "AppTests": 700,
+    "AppTestFiles": 64,
+    "Lint": "Passed",
+    "Build": "Passed; existing large-chunk warnings",
+    "LedgerAndCreditIntegrationAssertions": 325,
+    "LeaveCoreChecks": 91,
+    "ConversionBalanceChecks": 16,
+    "LeaveLoadChecks": 23,
+    "RefreshChecks": 23,
+    "ConversionRefreshChecks": 9,
+    "CreditAndOtherWriteGuardChecks": 255,
+    "PersonalReadSecurityChecks": 24,
+    "ConversionBrowserChecks": 14
+  },
+  "LiveChecks": {
+    "LeaveVersion": "1.0.3.21",
+    "DllHash": "Matches tested build",
+    "ActiveConversionGuards": 14,
+    "YearListAndGrid": "Passed",
+    "RemainingAndRetainedVLFields": "Returned for all six visible employees",
+    "Year2026Paid": false,
+    "ConversionVersionUnchanged": true,
+    "LinkedConversionCreditMovements": 0,
+    "ExistingPayrollAdminAppendPrivileges": "Verified in native role snapshot; unchanged"
+  },
+  "BusinessRecordChanges": "No committed payment, Unlock, credit deduction or migration performed by deployment agent",
+  "RemainingChecks": [
+    "Actual confirmed payment and deduction using real business records",
+    "Ordinary signed-in Admin/Employee UAT",
+    "Live concurrent payment and uncertain-response scenarios"
+  ],
+  "VerificationCompletedAt": "2026-12-04T07:47:50.707377+00:00",
+  "SolutionSnapshot": {
+    "Export": "scripts/ledger/.work/conversion-release/vl-deduction-solution.zip",
+    "NativeUnpacked": "scripts/ledger/.work/conversion-release/vl-deduction-native",
+    "AssembliesMatchDeployed": true
+  }
+}

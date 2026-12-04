@@ -10,7 +10,7 @@ using Microsoft.Xrm.Sdk.Query;
 using Microsoft.Xrm.Sdk.Messages;
 using Microsoft.Xrm.Sdk.Metadata;
 
-[assembly: System.Reflection.AssemblyVersion("1.0.0.6")]
+[assembly: System.Reflection.AssemblyVersion("1.0.0.8")]
 namespace A365.Ledger.Plugins
 {
     public sealed partial class Request
@@ -104,6 +104,7 @@ namespace A365.Ledger.Plugins
                     if (!string.IsNullOrEmpty(request.itemId)) { var evidence = Required(caller, Evidence, Rules.Id(request.itemId)); var parent = Required(caller, Compliance, evidence.GetAttributeValue<EntityReference>("a365_complianceitem").Id); ComplianceActiveOnly(parent); CompliancePendingOnly(parent); ComplianceLock(caller, evidence); }
                     context.OutputParameters["Response"] = Json.Serialize(new { locked = true }); return;
                 }
+                if (request.command == "conversionPay" || request.command == "conversionUnlock") request.operationId = ConversionOperation(request.command, Rules.Id(request.id), request.version).ToString("D");
                 var operation = Rules.Id(request.operationId);
                 var fingerprint = Rules.Fingerprint(request);
                 var prior = Find(caller, Receipt, operation);
@@ -120,6 +121,7 @@ namespace A365.Ledger.Plugins
                 }
                 else if (request.command == "pay") result = Pay(request, context, caller, categories);
                 else if (request.command == "conversionPay") result = PayConversion(request, context, caller, categories);
+                else if (request.command == "conversionUnlock") result = RecordConversionUnlock(request, context, caller);
                 else if (request.command.StartsWith("compliance", StringComparison.Ordinal)) result = ComplianceWrite(request, context, caller, system, categories);
                 else if (request.command == "link" || request.command == "reviewManual") result = Link(request, caller, categories);
                 else if (request.command == "historyStart")
@@ -313,7 +315,7 @@ namespace A365.Ledger.Plugins
                 periodId = periodRef == null ? null : periodRef.Id.ToString("D"), employeeId = row.GetAttributeValue<EntityReference>("a365_sourceemployee") == null ? null : row.GetAttributeValue<EntityReference>("a365_sourceemployee").Id.ToString("D"), entryId = row.GetAttributeValue<string>("a365_sourceentry"),
                 complianceId = complianceRef == null ? null : complianceRef.Id.ToString("D"), complianceName = compliance == null ? null : compliance.GetAttributeValue<string>("a365_name"),
                 conversionId = conversion == null ? null : conversion.Id.ToString("D"), conversionName = conversion == null ? null : conversion.GetAttributeValue<string>("a365_name"),
-                periodName = period == null ? null : period.GetAttributeValue<string>("a365_name"), reopened = compliance != null ? ComplianceStatus(compliance) == CompliancePending : period != null && period.GetAttributeValue<OptionSetValue>("a365_payrollstatus").Value != Rules.Locked && period.GetAttributeValue<OptionSetValue>("a365_payrollstatus").Value != Rules.Paid,
+                periodName = period == null ? null : period.GetAttributeValue<string>("a365_name"), reopened = conversion != null ? conversion.GetAttributeValue<OptionSetValue>("statecode").Value == 0 : compliance != null ? ComplianceStatus(compliance) == CompliancePending : period != null && period.GetAttributeValue<OptionSetValue>("a365_payrollstatus").Value != Rules.Locked && period.GetAttributeValue<OptionSetValue>("a365_payrollstatus").Value != Rules.Paid,
                 postedOn = row.Contains("a365_postedon") ? row.GetAttributeValue<DateTime>("a365_postedon").ToString("o") : null, postedBy = row.GetAttributeValue<EntityReference>("a365_postedby") == null ? null : row.GetAttributeValue<EntityReference>("a365_postedby").Id.ToString("D") };
         }
         private static FilterExpression Filters(Request request, Dictionary<string, int> categories)
@@ -459,6 +461,8 @@ namespace A365.Ledger.Plugins
         {
             var context = (IPluginExecutionContext)services.GetService(typeof(IPluginExecutionContext));
             if (context.IsInTransaction) for (var parent = context.ParentContext; parent != null; parent = parent.ParentContext) if (parent.MessageName == LedgerCommand.Api && parent.IsInTransaction) return;
+            var factory = services.GetService(typeof(IOrganizationServiceFactory)) as IOrganizationServiceFactory;
+            if (LedgerCommand.IsConversionPaymentWrite(context, factory == null ? null : factory.CreateOrganizationService(null))) return;
             Rules.Fail("Use the validated Ledger command for ledger writes and payroll payment.");
         }
     }

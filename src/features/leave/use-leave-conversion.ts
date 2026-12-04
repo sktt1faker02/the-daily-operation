@@ -32,6 +32,7 @@ export function useLeaveConversion(year: number) {
       if (!transaction || transaction.paid === undefined || query.isFetching) throw new Error("Reload the year to verify its payment status.")
       if (dirty || editing) throw new Error("Save or cancel your edits before marking this year as paid.")
       if (loadActive.isPending) throw new Error("Wait for employee loading to finish.")
+      if (unlock.isPending) throw new Error("Wait for Unlock to finish.")
       return conversionService.markPaid(transaction)
     }, retry: false,
     onSuccess: value => {
@@ -39,13 +40,32 @@ export function useLeaveConversion(year: number) {
       void client.invalidateQueries({ queryKey: ["leave", "conversion", "rows", year] })
       void client.invalidateQueries({ queryKey: ["leave", "conversion", "years"] })
       void client.invalidateQueries({ queryKey: ledgerKeys.all })
+      void client.invalidateQueries({ predicate: query => query.queryKey[0] === "leave" && query.queryKey[1] === "balances" && query.queryKey[3] === year })
+      void client.invalidateQueries({ predicate: query => query.queryKey[0] === "leave" && query.queryKey[1] === "list" && typeof query.queryKey[2] === "object" && query.queryKey[2] !== null && "year" in query.queryKey[2] && query.queryKey[2].year === year })
+      void client.invalidateQueries({ queryKey: ["leave", "posting-preview"] })
       toast.success(`Leave conversion for ${year} marked as paid.`)
+    }, onError: error => toast.error(error.message),
+  })
+  const unlock = useMutation({
+    mutationFn: async () => {
+      if (!allowed) throw new Error("Payroll Admin access is required.")
+      if (!transaction || !paid || query.isFetching || query.isError) throw new Error("Reload and verify a paid year before unlocking.")
+      if (dirty || editing || save.isPending || markPaid.isPending || loadActive.isPending) throw new Error("Finish pending changes before unlocking.")
+      return conversionService.unlock(transaction)
+    }, retry: false,
+    onSuccess: value => {
+      setDrafts({}); setEditing(null); setIndex(0)
+      client.setQueryData<InfiniteData<ConversionPage>>(["leave", "conversion", "rows", year], previous => previous && ({ ...previous, pages: previous.pages.map(page => ({ ...page, transaction: value })) }))
+      void client.invalidateQueries({ queryKey: ["leave", "conversion", "rows", year] })
+      void client.invalidateQueries({ queryKey: ["leave", "conversion", "years"] })
+      void client.invalidateQueries({ queryKey: ledgerKeys.all })
+      toast.success(`Leave conversion for ${year} unlocked. Existing ledger amounts are retained until marked paid again.`)
     }, onError: error => toast.error(error.message),
   })
   const save = useMutation({
     mutationFn: async () => {
       if (!allowed) throw new Error("Payroll Admin access is required.")
-      if (paid || markPaid.isPending) throw new Error("This leave conversion is paid or being marked as paid and cannot be edited.")
+      if (paid || markPaid.isPending || unlock.isPending) throw new Error("This leave conversion is paid or changing payment status and cannot be edited.")
       if (loadActive.isPending) throw new Error("Wait for employee loading to finish.")
       if (!transaction || editing) throw new Error("Finish editing the row before saving.")
       if (Object.values(drafts).some(draft => draft.version !== transaction.version)) throw new Error("This conversion changed while you were editing. Review each edited row again before saving.")
@@ -67,7 +87,7 @@ export function useLeaveConversion(year: number) {
     mutationFn: async () => {
       if (!allowed) throw new Error("Payroll Admin access is required.")
       if (!transaction || transaction.paid !== false || query.isError || query.isFetching) throw new Error("Reload and verify an unpaid year before loading employees.")
-      if (dirty || editing || save.isPending || markPaid.isPending) throw new Error("Save or cancel your edits and wait for pending changes before loading employees.")
+      if (dirty || editing || save.isPending || markPaid.isPending || unlock.isPending) throw new Error("Save or cancel your edits and wait for pending changes before loading employees.")
       return conversionService.loadActive(transaction)
     }, retry: false,
     onSuccess: async result => {
@@ -81,7 +101,7 @@ export function useLeaveConversion(year: number) {
     },
   })
   function edit(row: ConversionRow) {
-    if (!allowed || paid || editing || save.isPending || markPaid.isPending || loadActive.isPending) return
+    if (!allowed || paid || editing || save.isPending || markPaid.isPending || unlock.isPending || loadActive.isPending) return
     setEditing({ row, values: drafts[row.id]?.values ?? conversionDraft(row), version: transaction?.version })
   }
   function done() {
@@ -99,5 +119,5 @@ export function useLeaveConversion(year: number) {
     const result = await query.fetchNextPage()
     if (!result.isError && result.data && result.data.pages.length > index + 1) setIndex(index + 1)
   }
-  return { query, page, index, setIndex, next, drafts, editing, setEditing, edit, done, dirty, blocker, save, allowed, paid, markPaid, transaction, loadActive }
+  return { query, page, index, setIndex, next, drafts, editing, setEditing, edit, done, dirty, blocker, save, allowed, paid, markPaid, unlock, transaction, loadActive }
 }

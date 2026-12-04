@@ -77,6 +77,17 @@ try {
     assert.equal(await page.getByRole("button", { name: "All previous paid payroll has been posted", exact: true }).count(), 0)
     await page.waitForFunction(() => window.__ledgerState.calls.some(call => call.command === 'historyPreview'))
     assert.equal(await page.getByText(/Missing valid Paid On/).count(), 0)
+    const filters = await page.evaluate(() => ["ledger-from", "ledger-to", "filter-category", "ledger-search"].map(id => {
+      const input = document.getElementById(id).getBoundingClientRect()
+      const label = document.querySelector(`label[for="${id}"]`).getBoundingClientRect()
+      return { top: input.top, height: input.height, labelTop: label.top, gap: input.top - label.bottom }
+    }))
+    assert(filters.every(field => Math.abs(field.height - 36) < 1 && Math.abs(field.gap - 8) < 1))
+    if (width >= 1024) {
+      assert(filters.every(field => Math.abs(field.top - filters[0].top) < 1 && Math.abs(field.labelTop - filters[0].labelTop) < 1))
+      const apply = await page.getByRole("button", { name: "Apply", exact: true }).boundingBox()
+      assert(Math.abs(apply.y - filters[0].top) < 1)
+    }
     await page.getByRole("button", { name: "Post previous paid payroll", exact: true }).click()
     const historyDialog = page.getByRole("dialog")
     await historyDialog.getByText("Missing valid Paid On; skipped.", { exact: true }).waitFor()

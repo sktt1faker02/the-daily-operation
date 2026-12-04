@@ -5,6 +5,26 @@ import { ConversionError, conversionService } from "./conversion-service"
 vi.mock("@/generated/services/A365_LeaveCommandService", () => ({ A365_LeaveCommandService: { a365_LeaveCommand: vi.fn() } }))
 beforeEach(() => vi.resetAllMocks())
 
+it("retains remaining VL separately from conversion capacity and validates it", async () => {
+  const transaction = { id: "10000000-0000-0000-0000-000000000001", year: 2026, version: "1", paid: true }
+  const row = { id: "20000000-0000-0000-0000-000000000002", employeeId: "30000000-0000-0000-0000-000000000003", employeeName: "Test", employeeNumber: "1", dailyRate: 100, availableVL: 10, days: 5, amount: 500, remainingVL: 5, retainedVL: 5 }
+  vi.mocked(A365_LeaveCommandService.a365_LeaveCommand).mockResolvedValue({ success: true, data: { Response: JSON.stringify({ transaction, rows: [row] }) } })
+  expect((await conversionService.rows(2026)).rows[0]).toEqual(row)
+  vi.mocked(A365_LeaveCommandService.a365_LeaveCommand).mockResolvedValue({ success: true, data: { Response: JSON.stringify({ transaction, rows: [{ ...row, retainedVL: 6 }] }) } })
+  await expect(conversionService.rows(2026)).rejects.toThrow("retained")
+})
+
+it("unlocks only the reviewed paid year and verifies the reopened response", async () => {
+  const value = { id: "10000000-0000-0000-0000-000000000001", year: 2026, version: "2", paid: true }
+  const result = { ...value, paid: false, version: "3" }
+  vi.mocked(A365_LeaveCommandService.a365_LeaveCommand).mockResolvedValue({ success: true, data: { Response: JSON.stringify(result) } })
+  await expect(conversionService.unlock(value)).resolves.toEqual(result)
+  expect(A365_LeaveCommandService.a365_LeaveCommand).toHaveBeenCalledWith(JSON.stringify({ command: "conversionUnlock", year: 2026, operationId: value.id, version: "2" }))
+  vi.mocked(A365_LeaveCommandService.a365_LeaveCommand).mockResolvedValue({ success: true, data: { Response: JSON.stringify({ ...result, paid: true }) } })
+  await expect(conversionService.unlock(value)).rejects.toMatchObject({ uncertain: true })
+  await expect(conversionService.unlock(result)).rejects.toMatchObject({ uncertain: false })
+})
+
 it("surfaces safe ledger posting failures without leaking backend diagnostics", async () => {
   const value = { id: "10000000-0000-0000-0000-000000000001", year: 2026, version: "1", paid: false }
   vi.mocked(A365_LeaveCommandService.a365_LeaveCommand).mockRejectedValue(new Error("LEDGER: Dataverse organization auditing must be enabled.\nprivate diagnostic"))

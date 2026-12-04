@@ -12,6 +12,8 @@ export interface ConversionRow {
   limitAvailableVL?: number
   limitDays?: number
   liveVL?: number
+  remainingVL?: number
+  retainedVL?: number
 }
 export interface ConversionPage { transaction: ConversionYear; rows: ConversionRow[]; next?: string }
 export interface ConversionDraft { availableVL: string; days: string }

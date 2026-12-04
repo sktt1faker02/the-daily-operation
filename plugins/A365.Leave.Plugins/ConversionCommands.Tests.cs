@@ -30,15 +30,18 @@ public static class ConversionCommandsTests
         }
         private void Guard(string message, Entity row) {
             if (Context == null) return;
-            foreach (var pipelineMessage in new[] {message, message + "Multiple"})
-                new ProtectLeaveWrites().Execute(new GuardServices(new RemoteExecutionContext {MessageName=pipelineMessage, PrimaryEntityName=row.LogicalName, PrimaryEntityId=row.Id, IsInTransaction=true, ParentContext=Context}));
+            foreach (var pipelineMessage in new[] {message, message + "Multiple"}) {
+                var write = new RemoteExecutionContext {MessageName=pipelineMessage, PrimaryEntityName=row.LogicalName, PrimaryEntityId=row.Id, IsInTransaction=true, ParentContext=Context};
+                write.InputParameters["Target"] = row;
+                new ProtectLeaveWrites().Execute(new GuardServices(write));
+            }
         }
         public object GetService(Type type) { return type == typeof(IPluginExecutionContext) ? (object)Context : type == typeof(IOrganizationServiceFactory) ? this : null; }
         public IOrganizationService CreateOrganizationService(Guid? id) { return this; }
         public Guid Create(Entity row) {
             Guard("Create", row);
             if (row.LogicalName == "a365_leavecoordination") { Coordination[row.Id] = Copy(row); return row.Id; }
-            if (row.LogicalName != Header && row.LogicalName != Detail) throw new Exception("Unexpected financial write: " + row.LogicalName);
+            if (row.LogicalName != Header && row.LogicalName != Detail && row.LogicalName != "a365_leavecredittransaction") throw new Exception("Unexpected financial write: " + row.LogicalName);
             if (FailDetail && row.LogicalName == Detail) throw new InvalidPluginExecutionException("Synthetic database failure");
             var result = Copy(row); if (result.Id == Guid.Empty) result.Id = Guid.NewGuid();
             if (Store.ContainsKey(result.Id)) throw new InvalidPluginExecutionException("Duplicate id");
@@ -48,15 +51,15 @@ public static class ConversionCommandsTests
         public void Update(Entity row) {
             Guard("Update", row);
             if (row.LogicalName == "a365_leavecoordination") { foreach (var a in row.Attributes) Coordination[row.Id][a.Key] = a.Value; return; }
-            if (row.LogicalName != Header && row.LogicalName != Detail) throw new Exception("Unexpected write");
+            if (row.LogicalName != Header && row.LogicalName != Detail && row.LogicalName != "a365_leavecredittransaction") throw new Exception("Unexpected write");
             var result = Store[row.Id]; foreach (var a in row.Attributes) result[a.Key] = a.Value;
             result["versionnumber"] = version++; Writes.Add("Update:" + row.LogicalName);
         }
         public OrganizationResponse Execute(OrganizationRequest value) {
             if (value.RequestName == "a365_LedgerCommand") {
                 var posting = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>((string)value["Request"]);
-                Check((string)posting["command"] == "conversionPay" && (string)posting["operationId"] == (string)posting["id"], "stable ledger posting identity");
-                Check(Store.Values.Where(r => r.LogicalName == Header).All(r => r.GetAttributeValue<OptionSetValue>("statecode").Value == 1), "ledger called after freezing paid snapshot");
+                Check(((string)posting["command"] == "conversionPay" || (string)posting["command"] == "conversionUnlock") && (string)posting["operationId"] == (string)posting["id"], "stable ledger posting identity");
+                Check(Store.Values.Where(r => r.LogicalName == Header).All(r => r.GetAttributeValue<OptionSetValue>("statecode").Value == ((string)posting["command"] == "conversionUnlock" ? 0 : 1)), "ledger called after payment-state transition");
                 LedgerCalls++;
                 if (FailLedger) throw new InvalidPluginExecutionException("LEDGER: Synthetic posting failure.");
                 return new OrganizationResponse();
@@ -174,7 +177,7 @@ public static class ConversionCommandsTests
         var missingSalary = Seed(); missingSalary.Store.Values.First().Attributes.Remove("a365_basicmonthlysalary");
         Reject(missingSalary, new { command = "conversionCreate", year = year, operationId = Guid.NewGuid().ToString("D") }); Check(missingSalary.Writes.Count == 0, "missing salary fails before first write");
         var denied = Seed(); denied.Admin = false;
-        foreach (string command in new[] { "conversionCreate", "conversionSave", "conversionYears", "conversionRows", "conversionMarkPaid" }) Reject(denied, new { command = command, year = year });
+        foreach (string command in new[] { "conversionCreate", "conversionSave", "conversionYears", "conversionRows", "conversionMarkPaid", "conversionUnlock" }) Reject(denied, new { command = command, year = year });
         Check(denied.Writes.Count == 0, "employee cannot write through API");
         Check(fake.Writes.All(w => w.EndsWith(Header) || w.EndsWith(Detail)), "no ledger, Leave or Payroll writes");
         var fault = Seed(); fault.FailDetail = true;
@@ -193,19 +196,38 @@ public static class ConversionCommandsTests
         payment.Conflict = false;
         var paidResult = Run(payment, new { command = "conversionMarkPaid", year = year, operationId = paymentId, version = paymentVersion });
         Check((bool)paidResult["paid"] && ((OptionSetValue)paymentHeader["statecode"]).Value == 1 && ((OptionSetValue)paymentHeader["statuscode"]).Value == 2, "existing inactive state records paid lock");
-        Check(payment.Writes.Count == paymentWrites + 4 && payment.Writes.Count(w => w == "Update:" + Detail) == 3, "mark paid freezes three effective employee snapshots and header");
+        Check(payment.Writes.Count == paymentWrites + 7 && payment.Writes.Count(w => w == "Update:" + Detail) == 3, "mark paid freezes three effective employee snapshots and header");
         Run(payment, new { command = "conversionMarkPaid", year = year, operationId = paymentId, version = paymentVersion });
-        Check(payment.Writes.Count == paymentWrites + 4, "uncertain payment retry is a no-op");
+        Check(payment.Writes.Count == paymentWrites + 7, "uncertain payment retry is a no-op");
         Check(payment.LedgerCalls == 1, "paid retry cannot duplicate or overwrite ledger entries");
+        var probe = Seed();
+        Reject(probe, new { command = "conversionMarkPaid", status = "verifyLedger", operationId = Guid.NewGuid().ToString("D") });
+        Check(probe.LedgerCalls == 1 && probe.Writes.Count == 0 && probe.Context.OutputParameters.Count == 0, "deployment probe calls nested Ledger and cannot commit or return paid success");
         var ledgerFailure = Seed(); string failureId = Guid.NewGuid().ToString("D");
         Run(ledgerFailure, new { command = "conversionCreate", year = year, operationId = failureId });
         ledgerFailure.FailLedger = true;
         Reject(ledgerFailure, new { command = "conversionMarkPaid", year = year, operationId = failureId, version = ledgerFailure.Store[Guid.Parse(failureId)]["versionnumber"].ToString() });
         Check(ledgerFailure.LedgerCalls == 1 && ledgerFailure.Context.OutputParameters.Count == 0, "ledger failure propagates without a paid success response; platform must roll back transaction");
         Reject(payment, new { command = "conversionSave", year = year, operationId = paymentId, version = paymentHeader["versionnumber"].ToString(), changes = new[] { change } });
-        Check(payment.Writes.Count == paymentWrites + 4, "paid year rejects all saves before writes");
+        Check(payment.Writes.Count == paymentWrites + 7, "paid year rejects all saves before writes");
         var paidPage = Run(payment, new { command = "conversionRows", year = year });
         Check((bool)((Dictionary<string, object>)paidPage["transaction"])["paid"], "reopening retains paid status");
+        int beforeUnlock = payment.Writes.Count;
+        Reject(payment, new { command = "conversionUnlock", year = year, operationId = paymentId, version = "stale" });
+        Check(payment.Writes.Count == beforeUnlock, "stale unlock cannot change header or Ledger");
+        var unlockVersion = paymentHeader["versionnumber"].ToString();
+        var unlocked = Run(payment, new { command = "conversionUnlock", year = year, operationId = paymentId, version = unlockVersion });
+        Check(!(bool)unlocked["paid"] && payment.Writes.Count == beforeUnlock + 1, "Unlock updates only header; paid detail snapshots retained");
+        Run(payment, new { command = "conversionUnlock", year = year, operationId = paymentId, version = unlockVersion });
+        Check(payment.Writes.Count == beforeUnlock + 1, "Unlock retry is a no-op");
+        var legacy = Seed(); string legacyId = Guid.NewGuid().ToString("D");
+        Run(legacy, new { command = "conversionCreate", year = year, operationId = legacyId });
+        var legacyDetail = legacy.Store.Values.First(r => r.LogicalName == Detail); var legacyEmployee = legacyDetail.GetAttributeValue<EntityReference>("a365_employee");
+        var oldPosting = new Entity("a365_ledgertransaction", Guid.NewGuid()); oldPosting["a365_sourcekey"] = "LC/" + Guid.Parse(legacyId).ToString("N") + "/" + legacyEmployee.Id.ToString("N"); oldPosting["a365_paidsnapshot"] = DateTime.UtcNow.AddDays(-1); legacy.Store[oldPosting.Id] = oldPosting;
+        var refreshed = new Entity("a365_leavecredittransaction", Guid.NewGuid()); refreshed["a365_employee"] = legacyEmployee; refreshed["a365_year"] = year; refreshed["a365_creditpool"] = new OptionSetValue(749910000); refreshed["a365_days"] = 0m; refreshed["a365_transactionkey"] = "REFRESH-synthetic"; refreshed["createdon"] = DateTime.UtcNow; legacy.Store[refreshed.Id] = refreshed;
+        int legacyWrites = legacy.Writes.Count;
+        Reject(legacy, new { command = "conversionMarkPaid", year = year, operationId = legacyId, version = legacy.Store[Guid.Parse(legacyId)]["versionnumber"].ToString() });
+        Check(legacy.Writes.Count == legacyWrites && !legacy.Store.Values.Any(r => r.Contains("a365_cashconversion")), "Ambiguous legacy refresh cannot cause a blind second VL deduction");
         var inactiveCase = Seed(); string inactiveYear = Guid.NewGuid().ToString("D");
         Run(inactiveCase, new { command = "conversionCreate", year = year, operationId = inactiveYear });
         var inactiveRow = inactiveCase.Store.Values.First(r => r.LogicalName == Detail);
@@ -340,6 +362,7 @@ public static class ConversionCommandsTests
         page = Run(fake, new { command = "conversionRows", year = year });
         values = ((System.Collections.IEnumerable)page["rows"]).Cast<Dictionary<string, object>>().Single(r => (string)r["employeeId"] == employee.ToString("D"));
         Check(Convert.ToDecimal(values["availableVL"]) == 4m && Convert.ToDecimal(values["days"]) == 3m && values["liveVL"] == null, "Paid snapshot ignores subsequent leave deductions");
+        Check(Convert.ToDecimal(values["remainingVL"]) == -3m && Convert.ToDecimal(values["retainedVL"]) == 3m, "Paid view separately returns current remaining VL and its retained conversion deduction");
         Check((bool)paid["paid"], "Paid lock still applies");
         Check(ConversionCommands.Effective(10m, 5m, 100m, -1m).Days == 0m, "Negative recorded VL cannot produce a negative payout");
         return checks;

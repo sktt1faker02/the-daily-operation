@@ -43,7 +43,14 @@ async function scenario({ employee = false, width = 1280, empty = false } = {}) 
       const transaction = state.years.find(y => y.year === request.year); transaction.version = String(Number(transaction.version) + 1); result = transaction
     } else if (request.command === "conversionMarkPaid") {
       const transaction = state.years.find(y => y.year === request.year)
+      for (const row of state.rows.get(request.year)) {
+        row.remainingVL = (row.remainingVL ?? row.availableVL) + (row.retainedVL ?? 0) - row.days
+        row.retainedVL = row.days
+      }
       transaction.paid = true; transaction.version = String(Number(transaction.version) + 1); result = transaction
+    } else if (request.command === "conversionUnlock") {
+      const transaction = state.years.find(y => y.year === request.year)
+      transaction.paid = false; transaction.version = String(Number(transaction.version) + 1); result = transaction
     } else throw new Error("Unexpected command")
     return { success: true, data: { Response: JSON.stringify(result) } }
   })
@@ -63,6 +70,14 @@ async function create(run) {
   await run.page.getByRole("button", { name: "Add new transaction" }).click()
   await run.page.getByRole("dialog", { name: "Add new leave conversion?" }).getByRole("button", { name: "Add new transaction" }).click()
   await run.page.getByRole("table", { name: "Employee conversions" }).waitFor()
+  const toolbar = await run.page.getByRole("group", { name: "Leave conversion actions" }).boundingBox()
+  const heading = await run.page.getByRole("heading", { name: `Leave Conversion — ${run.state.years.at(-1).year}`, exact: true }).boundingBox()
+  const notice = await run.page.getByRole("note").boundingBox()
+  assert(toolbar.y + toolbar.height <= notice.y)
+  if (run.page.viewportSize().width >= 1024) {
+    assert(toolbar.x > heading.x + heading.width)
+    assert(Math.abs(toolbar.y - heading.y) < 2)
+  } else assert(toolbar.x + toolbar.width <= run.page.viewportSize().width)
 }
 try {
   let run = await scenario(); let { page } = run
@@ -119,14 +134,15 @@ try {
   assert.equal(run.state.years.at(-1).year, 2027)
   await page.getByRole("button", { name: "Mark as paid", exact: true }).click()
   const paidDialog = page.getByRole("dialog", { name: "Mark this leave conversion Paid?" })
-  assert.match(await paidDialog.textContent(), /one Payroll ledger Debit per employee/)
-  assert.match(await paidDialog.textContent(), /Payment and ledger changes commit together/)
+  assert.match(await paidDialog.textContent(), /one Payroll ledger Debit per included employee/)
+  assert.match(await paidDialog.textContent(), /Payment, VL and ledger changes commit together/)
   await paidDialog.waitFor()
   await paidDialog.getByRole("button", { name: "Cancel", exact: true }).click()
   assert.equal(run.state.requests.filter(request => request.command === "conversionMarkPaid").length, 0)
   await page.getByRole("button", { name: "Mark as paid", exact: true }).click()
   await paidDialog.getByRole("button", { name: "Mark as Paid", exact: true }).click()
   await page.getByRole("button", { name: "Paid (locked)", exact: true }).waitFor()
+  await page.getByText("Remaining VL: 5.00", {exact:true}).first().waitFor()
   assert(await page.getByRole("button", { name: "Edit Employee 1", exact: true }).isDisabled())
   assert.equal(await page.getByRole("button", { name: "Save", exact: true }).count(), 0)
   checks++
@@ -134,6 +150,15 @@ try {
   await page.getByRole("link", { name: "2027", exact: true }).click()
   await page.getByRole("button", { name: "Paid (locked)", exact: true }).waitFor()
   checks++
+  await page.getByRole("button", {name:"Unlock",exact:true}).click()
+  const unlockDialog=page.getByRole("dialog",{name:"Unlock leave conversion?"})
+  assert.match(await unlockDialog.textContent(),/Existing ledger entries and amounts remain/)
+  await unlockDialog.getByRole("button",{name:"Cancel",exact:true}).click()
+  assert.equal(run.state.requests.filter(r=>r.command==="conversionUnlock").length,0)
+  await page.getByRole("button",{name:"Unlock",exact:true}).click()
+  await unlockDialog.getByRole("button",{name:"Unlock",exact:true}).click()
+  await page.getByRole("button",{name:"Mark as paid",exact:true}).waitFor()
+  assert.equal(run.state.requests.filter(r=>r.command==="conversionUnlock").length,1)
   assert.deepEqual(run.errors, [])
   checks++
   await run.context.close()

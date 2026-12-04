@@ -1,5 +1,5 @@
 ﻿{
-    "VerifiedAt":  "2026-11-09T05:47:18.6466340Z",
+    "VerifiedAt":  "2026-12-04T06:10:50.1820700Z",
     "Environment":  "https://org9a7651f0.crm5.dynamics.com",
     "Checks":  [
                    "Authenticated Dev identity",
@@ -48,5 +48,5 @@
     "FinancialPayrollRecordsChanged":  false,
     "HistoricalPostingStarted":  false,
     "Limits":  "Ordinary-account impersonation could not be verified; direct signed-in employee access remains unverified.",
-    "ActiveLedgerSteps":  36
+    "ActiveLedgerSteps":  52
 }

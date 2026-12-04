@@ -1,8 +1,8 @@
 {
-    "VerifiedAt":  "2026-10-23T11:06:44.9757367Z",
+    "VerifiedAt":  "2026-12-04T07:45:14.6362829Z",
     "Environment":  "https://org9a7651f0.crm5.dynamics.com",
-    "AssemblyVersion":  "1.0.3.0",
-    "AssemblySHA256":  "104C8203667D50576408200525E110FFA02A1494ECC5675D7AF4321174E626D7",
+    "AssemblyVersion":  "1.0.3.21",
+    "AssemblySHA256":  "A1DB7006C55466719052DBE12BBEBD6A2B2EB7E80B824858453650501AFD9855",
     "ConversionWriteGuards":  [
                                   {
                                       "@odata.etag":  "W/\"7852398\"",
@@ -127,7 +127,7 @@
                          },
                          {
                              "EntitySet":  "a365_leavecashconversions",
-                             "Records":  12
+                             "Records":  14
                          }
                      ],
     "LiveFinancialWrites":  "Not performed",

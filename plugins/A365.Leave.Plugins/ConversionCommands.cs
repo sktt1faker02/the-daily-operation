@@ -35,6 +35,7 @@ namespace A365.Leave.Plugins
             if (request.command == "conversionLoadActive") return LoadActive(request, context, caller, system);
             if (request.command == "conversionSave") return Save(request, context, caller, system);
             if (request.command == "conversionMarkPaid") return MarkPaid(request, caller, system);
+            if (request.command == "conversionUnlock") return Unlock(request, caller, system);
             Rules.Fail("Unknown conversion command."); return null;
         }
         private static QueryExpression Query(string table, params string[] columns) { return new QueryExpression(table) { ColumnSet = new ColumnSet(columns) }; }
@@ -73,6 +74,18 @@ namespace A365.Leave.Plugins
         private static bool IsPaid(Entity header) { var state = header.GetAttributeValue<OptionSetValue>("statecode"); return state != null && state.Value == 1; }
         private static object MarkPaid(Request request, IOrganizationService caller, IOrganizationService system)
         {
+            // Admin-only deployment probe through the real nested API pipeline.
+            // Always throw so coordination and any accidental posting roll back;
+            // the release check uses a fresh, nonexistent conversion-header GUID.
+            if (request.status == "verifyLedger")
+            {
+                Guid probeId;
+                if (!Guid.TryParse(request.operationId, out probeId) || probeId == Guid.Empty) Rules.Fail("Select a valid verification identity.");
+                var probe = new OrganizationRequest("a365_LedgerCommand");
+                probe["Request"] = Json.Serialize(new { command = "conversionPay", id = probeId.ToString("D"), operationId = probeId.ToString("D") });
+                caller.Execute(probe);
+                Rules.Fail("Ledger verification cannot commit a payment.");
+            }
             var header = ForYear(caller, request.year);
             if (header.Id.ToString("D") != request.operationId || String.IsNullOrEmpty(request.version)) Rules.Fail("The conversion transaction could not be verified.");
             if (IsPaid(header)) return Year(header);
@@ -85,6 +98,9 @@ namespace A365.Leave.Plugins
             if (header.GetAttributeValue<long>("versionnumber").ToString(CultureInfo.InvariantCulture) != request.version) Rules.Fail("This transaction changed in another session. Reload the year before marking it as paid.");
             // Capture all current rows after employee locks and reject a changed roster.
             details = All(caller, detailQuery);
+            var creditRows = ConversionCreditRows(caller, details);
+            var positions = details.ToDictionary(row => row.Id, row => Position(creditRows, row));
+            foreach (var row in details) VerifyLegacyDeduction(caller, header, row, positions[row.Id]);
             var balances = Balances(caller, request.year, details.Select(row => row.GetAttributeValue<EntityReference>("a365_employee").Id));
             var inactive = InactiveEmployees(caller, details.Select(row => row.GetAttributeValue<EntityReference>("a365_employee").Id));
             var paid = new Entity(Header, header.Id) { RowVersion = request.version };
@@ -92,18 +108,39 @@ namespace A365.Leave.Plugins
             caller.Execute(new UpdateRequest { Target = paid, ConcurrencyBehavior = ConcurrencyBehavior.IfRowVersionMatches });
             foreach (var row in details)
             {
-                if (row.GetAttributeValue<OptionSetValue>("a365_conversionstatus").Value != 749910000) continue;
+                if (row.GetAttributeValue<OptionSetValue>("a365_conversionstatus").Value != 749910000) { if (positions[row.Id].Tracked) DeductCredits(caller, request, row, positions[row.Id], 0m); continue; }
                 Guid employeeId = row.GetAttributeValue<EntityReference>("a365_employee").Id;
-                var values = Effective(row.GetAttributeValue<decimal>("a365_availablevl"), row.GetAttributeValue<decimal>("a365_days"), row.GetAttributeValue<Money>("a365_dailyrateused").Value, inactive.Contains(employeeId) ? 0m : balances[employeeId]);
+                var values = Effective(row.GetAttributeValue<decimal>("a365_availablevl"), row.GetAttributeValue<decimal>("a365_days"), row.GetAttributeValue<Money>("a365_dailyrateused").Value, inactive.Contains(employeeId) ? 0m : balances[employeeId] + positions[row.Id].Consumed);
                 var frozen = new Entity(Detail, row.Id);
                 frozen["a365_availablevl"] = values.AvailableVL; frozen["a365_days"] = values.Days; frozen["a365_amount"] = new Money(values.Amount);
                 caller.Update(frozen);
+                if (!inactive.Contains(employeeId) || positions[row.Id].Tracked) DeductCredits(caller, request, row, positions[row.Id], values.Days);
             }
             // SDK calls enlist in this Custom API's transaction: a posting
             // failure rolls back both the paid lock and every frozen amount.
             var posting = new OrganizationRequest("a365_LedgerCommand");
-            posting["Request"] = Json.Serialize(new { command = "conversionPay", id = header.Id.ToString("D"), operationId = header.Id.ToString("D") });
+            posting["Request"] = Json.Serialize(new { command = "conversionPay", id = header.Id.ToString("D"), operationId = header.Id.ToString("D"), version = request.version });
             caller.Execute(posting);
+            return Year(caller.Retrieve(Header, header.Id, new ColumnSet(HeaderColumns)));
+        }
+        private static object Unlock(Request request, IOrganizationService caller, IOrganizationService system)
+        {
+            var header = ForYear(caller, request.year);
+            if (header.Id.ToString("D") != request.operationId || String.IsNullOrEmpty(request.version)) Rules.Fail("The conversion transaction could not be verified.");
+            if (!IsPaid(header)) return Year(header);
+            var query = Query(Detail, "a365_employee"); query.Criteria.AddCondition("a365_conversionyear", ConditionOperator.Equal, header.Id);
+            foreach (var employee in All(caller, query).Select(row => row.GetAttributeValue<EntityReference>("a365_employee").Id).Distinct().OrderBy(id => id)) LeaveCommand.Lock(system, employee);
+            header = ForYear(caller, request.year);
+            if (!IsPaid(header)) return Year(header);
+            if (header.GetAttributeValue<long>("versionnumber").ToString(CultureInfo.InvariantCulture) != request.version) Rules.Fail("This transaction changed. Reload the year before unlocking it.");
+            var reopened = new Entity(Header, header.Id) { RowVersion = request.version };
+            reopened["statecode"] = new OptionSetValue(0); reopened["statuscode"] = new OptionSetValue(1);
+            caller.Execute(new UpdateRequest { Target = reopened, ConcurrencyBehavior = ConcurrencyBehavior.IfRowVersionMatches });
+            // Durable audited operation, with retained Ledger amounts. Failure
+            // rolls back the header state; the next payment will resynchronize.
+            var record = new OrganizationRequest("a365_LedgerCommand");
+            record["Request"] = Json.Serialize(new { command = "conversionUnlock", id = header.Id.ToString("D"), operationId = header.Id.ToString("D"), version = request.version });
+            caller.Execute(record);
             return Year(caller.Retrieve(Header, header.Id, new ColumnSet(HeaderColumns)));
         }
         private static Entity Find(IOrganizationService caller, string table, string field, object value, string[] columns)
@@ -243,14 +280,16 @@ namespace A365.Leave.Plugins
                 var names = Query("a365_employee", "a365_name", "a365_employeenumber"); names.Criteria.AddCondition("a365_employeeid", ConditionOperator.In, employeeIds.Cast<object>().ToArray());
                 employees = caller.RetrieveMultiple(names).Entities.ToDictionary(e => e.Id);
             }
-            var balances = IsPaid(header) ? null : Balances(caller, request.year, employeeIds);
+            var balances = Balances(caller, request.year, employeeIds);
+            var creditRows = ConversionCreditRows(caller, page.Entities);
             var rows = page.Entities.Select(r => {
                 var employee = r.GetAttributeValue<EntityReference>("a365_employee"); Entity name;
                 if (employee == null || !employees.TryGetValue(employee.Id, out name)) { Rules.Fail("The conversion employee could not be verified."); return null; }
                 decimal limitVL = r.GetAttributeValue<decimal>("a365_availablevl"), limitDays = r.GetAttributeValue<decimal>("a365_days"), rate = r.GetAttributeValue<Money>("a365_dailyrateused").Value;
                 bool linked = !IsPaid(header) && r.GetAttributeValue<OptionSetValue>("a365_conversionstatus").Value == 749910000;
-                var values = linked ? Effective(limitVL, limitDays, rate, balances[employee.Id]) : new ConversionValues { AvailableVL = limitVL, Days = limitDays, Amount = r.GetAttributeValue<Money>("a365_amount").Value };
-                return new { id = r.Id.ToString("D"), employeeId = employee.Id.ToString("D"), employeeName = name.GetAttributeValue<string>("a365_name"), employeeNumber = name.GetAttributeValue<string>("a365_employeenumber") ?? "", dailyRate = rate, availableVL = values.AvailableVL, days = values.Days, amount = values.Amount, limitAvailableVL = limitVL, limitDays = limitDays, liveVL = linked ? (decimal?)Math.Max(0, balances[employee.Id]) : null };
+                decimal retained = Position(creditRows, r).Consumed;
+                var values = linked ? Effective(limitVL, limitDays, rate, balances[employee.Id] + retained) : new ConversionValues { AvailableVL = limitVL, Days = limitDays, Amount = r.GetAttributeValue<Money>("a365_amount").Value };
+                return new { id = r.Id.ToString("D"), employeeId = employee.Id.ToString("D"), employeeName = name.GetAttributeValue<string>("a365_name"), employeeNumber = name.GetAttributeValue<string>("a365_employeenumber") ?? "", dailyRate = rate, availableVL = values.AvailableVL, days = values.Days, amount = values.Amount, limitAvailableVL = limitVL, limitDays = limitDays, liveVL = linked ? (decimal?)Math.Max(0, balances[employee.Id] + retained) : null, remainingVL = balances[employee.Id], retainedVL = retained };
             }).ToArray();
             var result = new Dictionary<string, object> { { "transaction", Year(header) }, { "rows", rows } };
             if (page.MoreRecords) { if (String.IsNullOrEmpty(page.PagingCookie)) Rules.Fail("The next conversion page could not be verified."); result["next"] = Json.Serialize(new Cursor { page = cursor.page + 1, cookie = page.PagingCookie }); }

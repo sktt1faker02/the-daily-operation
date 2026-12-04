@@ -34,7 +34,7 @@ export function RefreshLeaveDialog({ onClose }: { onClose: () => void }) {
         <DialogTitle>Refresh active employees' leave balances?</DialogTitle>
         <DialogDescription>Recalculate this period from earned VL and eligible SL, minus recorded paid leave and paid VL conversions. Probationary employees have no VL or SL. On regularization, VL starts in that month and 5 SL is granted for the year. Maximum entitlement is 10 VL and 5 SL. Existing records and credit history are retained.</DialogDescription>
       </DialogHeader>
-      <p className="text-sm">Cancelled, deleted and unpaid leave do not use credits. Saved conversion limits, rates and paid amounts stay unchanged.</p>
+      <p className="text-sm">Cancelled, deleted and unpaid leave do not use credits. Saved conversion limits, rates and paid amounts stay unchanged. VL deductions retained after conversion Unlock remain deducted until re-payment.</p>
       {!uncertain && preview.isFetching && <p role="status" className="text-sm text-muted-foreground">Checking active employees and credit history...</p>}
       {!uncertain && preview.isError && <div role="alert" className="space-y-2 text-sm"><p>{preview.error instanceof LeavePostingError ? preview.error.message : "Unable to check active employees. No balances were refreshed."}</p><Button variant="outline" onClick={() => void preview.refetch()}>Retry preview</Button></div>}
       {details && <div className="min-w-0 space-y-3 text-sm">

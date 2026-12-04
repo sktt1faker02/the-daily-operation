@@ -109,6 +109,8 @@ namespace A365.Leave.Plugins
                     var header = caller.Retrieve("a365_leaveconversionyear", reference.Id, new ColumnSet("a365_year", "statecode", "versionnumber"));
                     item.Headers.Add(header);
                     if (header.GetAttributeValue<int>("a365_year") != today.Year || (Choice(header, "statecode") != 0 && Choice(header, "statecode") != 1)) Rules.Fail("A conversion year needs review before refreshing.");
+                    var retained = ConversionCommands.Position(rows, conversion);
+                    if (retained.Tracked) { item.ConvertedVL += retained.Consumed; continue; }
                     if (Choice(header, "statecode") != 1) continue;
                     decimal days = conversion.GetAttributeValue<decimal>("a365_days");
                     if (!conversion.Contains("a365_days") || days < 0 || days > 5 || days != Math.Round(days, 2)) Rules.Fail("Paid conversion days need review before refreshing.");

@@ -23,11 +23,15 @@ function employeeRow(value: unknown): ConversionRow {
   if (["dailyRate", "availableVL", "days", "amount"].some(key => typeof row[key] !== "number" || !Number.isFinite(row[key]) || Number(row[key]) < 0) || typeof row.employeeName !== "string" || typeof row.employeeNumber !== "string") throw new Error("Unconfirmed conversion row")
   if (["limitAvailableVL", "limitDays", "liveVL"].some(key => row[key] !== undefined && row[key] !== null && (typeof row[key] !== "number" || !Number.isFinite(row[key]) || Number(row[key]) < 0))) throw new Error("Unconfirmed linked conversion balance")
   if (row.limitAvailableVL === null || row.limitDays === null) throw new Error("Unconfirmed manual conversion limits")
+  if (row.remainingVL !== undefined && (typeof row.remainingVL !== "number" || !Number.isFinite(row.remainingVL))) throw new Error("Unconfirmed remaining VL")
+  if (row.retainedVL !== undefined && (typeof row.retainedVL !== "number" || !Number.isFinite(row.retainedVL) || row.retainedVL < 0 || row.retainedVL > 5)) throw new Error("Unconfirmed retained conversion deduction")
   return { id: requireGuid(String(row.id)), employeeId: requireGuid(String(row.employeeId)), employeeName: row.employeeName, employeeNumber: row.employeeNumber,
     dailyRate: Number(row.dailyRate), availableVL: Number(row.availableVL), days: Number(row.days), amount: Number(row.amount),
     ...(row.limitAvailableVL === undefined ? {} : { limitAvailableVL: Number(row.limitAvailableVL) }),
     ...(row.limitDays === undefined ? {} : { limitDays: Number(row.limitDays) }),
-    ...(row.liveVL === undefined || row.liveVL === null ? {} : { liveVL: Number(row.liveVL) }) }
+    ...(row.liveVL === undefined || row.liveVL === null ? {} : { liveVL: Number(row.liveVL) }),
+    ...(row.remainingVL === undefined ? {} : { remainingVL: row.remainingVL }),
+    ...(row.retainedVL === undefined ? {} : { retainedVL: row.retainedVL }) }
 }
 async function command(request: Record<string, unknown>): Promise<Record<string, unknown>> {
   try {
@@ -64,6 +68,12 @@ export const conversionService = {
   async markPaid(value: ConversionYear): Promise<ConversionYear> {
     const result = transaction(await command({ command: "conversionMarkPaid", year: value.year, operationId: value.id, version: value.version }))
     if (result.paid !== true) throw new ConversionError("Payment status could not be confirmed. Retry marking this year as paid.", true)
+    return result
+  },
+  async unlock(value: ConversionYear): Promise<ConversionYear> {
+    if (value.paid !== true) throw new ConversionError("Only a verified paid conversion year can be unlocked.", false)
+    const result = transaction(await command({ command: "conversionUnlock", year: value.year, operationId: value.id, version: value.version }))
+    if (result.id !== value.id || result.year !== value.year || result.paid !== false) throw new ConversionError("Unlock could not be confirmed. Retry the same operation.", true)
     return result
   },
   async loadActive(value: ConversionYear): Promise<ConversionLoadResult> {

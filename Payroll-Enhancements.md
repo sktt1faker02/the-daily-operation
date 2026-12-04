@@ -6,6 +6,113 @@ planning; keep dated implementation history here.
 
 ## Change Log
 
+### 2026-12-04 - Move Leave Conversion actions into the header
+
+Moved Load active employees, Save, payment status/Mark as paid and Unlock to
+the upper-right of the year detail header, matching Payroll. Save is outlined
+and Unlock uses the destructive style. Actions wrap on small screens and retain
+their existing confirmations, permissions and pending-state guards.
+
+Changed the conversion page/component and added header-placement assertions to
+the page test and synthetic browser checks. All 14 browser scenarios pass,
+including desktop/mobile placement and existing payment/unlock flows. Full suite:
+697/701 initially passed under concurrent load; all 59 tests in the three affected
+files passed on isolated retry, covering all four timing failures. Lint and build
+passed (existing bundle-size warning); `git diff --check` passed. Published the
+Code App successfully to Dev. No live payment or unlock was performed.
+
+### 2026-12-04 - Deduct converted VL atomically when marked Paid
+
+Owner confirmed: Unlock retains the deduction and re-payment applies only the
+difference. Payment now appends conversion-linked Cash conversion/Restoration
+credit movements with deterministic identities. Leave balance, payment snapshot
+and cash Ledger commit together; errors roll back all. Re-payment includes its
+own retained days in capacity and never deducts the same days again. Refresh
+preserves retained consumption while unlocked without double-counting snapshots.
+
+Paid UI shows original VL separately from remaining VL, and balance/history/
+allocation-preview caches refresh after payment. Added strict append-only guards
+and a legacy Refresh/re-payment integrity check. Uses existing credit fields,
+choices and lookup; no schema/role/generated-source changes or historical migration.
+
+Changed conversion handlers/credits/guards, Refresh integration, service/hook/
+confirmation/display and focused tests. All 700 app tests, lint and server checks
+pass: 325 Ledger/integration assertions; 91 conversion core, 16 balance, 23 load,
+23 Refresh, 9 conversion/Refresh, 255 guards and 24 personal-read checks. See
+[requirements and release verification](docs/leave-conversion-vl-deduction.md).
+
+Deployed Leave 1.0.3.21 and the Code App to Dev; Accounting Ledger stays 1.0.0.8.
+DLL hash, 14 guards and live remaining-VL reads verified. The 2026 conversion
+remains unlocked and unchanged, with zero conversion-linked credit movements:
+no real payment, automatic backfill or credit change was performed. Its next
+confirmed payment applies the new deduction. Ordinary-role/live financial UAT
+remains pending.
+
+### 2026-12-04 - Match conversion roster in Ledger and add Unlock
+
+Read-only live comparison found two extra inactive zero-value Ledger sources
+outside the six visible 2026 conversion employees. Posting now uses the same
+roster rule as the grid, keeping active zero payouts. Added confirmed, versioned
+and audited Unlock, retaining Ledger rows until re-payment. Re-payment updates
+existing rows, recreates deleted sources and removes excluded rows atomically;
+source-version payment receipts prevent old retries from overwriting corrections.
+
+Changed Leave and Ledger handlers/guards, conversion service/hook/dialog, Ledger
+source descriptions and targeted server/UI/browser tests. No schema/role changes,
+automatic live Unlock/payment or financial cleanup. See
+[requirements and verification](docs/leave-conversion-unlock.md).
+
+Deployed Ledger 1.0.0.8, Leave 1.0.3.20 and the Code App to Dev; hashes and
+14 conversion guards verified. A rollback-only live 2026 reconciliation completed
+without any persisted source/Ledger changes. Server checks pass (315 Ledger;
+89/15/23 Leave; 255 guards), targeted UI/service tests pass (30), both browser
+suites, lint and build pass. Full tests passed 696/698 initially; the two
+existing timing failures passed in isolation. Real Unlock/payment remains for
+the owner to confirm; the two inactive zero rows are retained until re-payment.
+
+### 2026-12-04 - Repair Leave Conversion payment write-guard ancestry
+
+Reproduced the reported Ledger-guard error with the original Leave API context
+and no nested Ledger snapshot. Added a narrow transaction/source-bound allowance
+for conversion payment coordination, new conversion Ledger rows and the exact
+receipt. Native/manual writes, other Leave commands and unrelated source/bulk
+writes remain blocked. The integration harness now invokes the real write guard
+for every single/paired bulk financial write, including failure and retry paths.
+
+Ledger server suite: 303 assertions; Leave core/balance/load checks: 81/15/23.
+Deployed Ledger 1.0.0.7 and Leave 1.0.3.19 with matching DLL hashes. All 695
+app tests, lint and build pass. The rollback-only live nested-API probe reaches
+missing-source validation; conversion versions/status and Ledger revision/count/
+balance remain unchanged. Direct posting is still denied. The 2026 conversion
+remains unpaid; no real payment was retried. Normal app requests are unchanged.
+See [guard correction and release verification](docs/leave-conversion-ledger.md).
+
+### 2026-12-04 - Post newly paid leave conversions to Ledger
+
+Deployed to Dev after owner confirmation: Leave Mark as Paid now posts one linked Payroll Debit per
+recorded employee from the frozen conversion amount, including zero, in the same
+server transaction. Added Manila payment dates, actor/time snapshots, stable
+source/receipt identities, Ledger source labels, zero-value editing, exclusion
+from manual Payroll history review and scoped query invalidation. Confirmation
+explains the company-balance impact; posting failures propagate without success.
+
+Changed Leave conversion payment/error handling, Ledger server posting/source
+handling, Ledger and conversion UI, server build/tests and browser checks.
+Both assemblies compile; 695 app tests, lint, build, 288 Ledger server assertions,
+77 conversion core checks, 15 balance checks, 23 load checks, 14 conversion browser
+checks and Ledger desktop/mobile browser checks pass. Documentation links and
+`git diff --check` pass. See [implementation, checklist and release limits](docs/leave-conversion-ledger.md).
+
+Both server DLLs were backed up and deployed hashes verified; Code App publishing
+succeeded. Live year-list reads, 14 conversion guards, 38 Ledger runtime assertions
+and direct-post rejection passed. A complete native solution snapshot was pulled
+to the ignored release workspace and its DLL hashes verified. See
+[deployment evidence](docs/leave-conversion-ledger-deployment.json). No schema/role
+changes, real payments or historical posting. Existing paid years are not
+backfilled without reviewed original dates. Existing Leave paid locking remains;
+no new Unlock/correction policy. Live financial rollback/concurrency and actual
+ordinary-role/hosted-browser checks remain unverified.
+
 ### 2026-12-03 - Reuse verified accruals and repair conversion-load pipelines
 
 Implemented owner-approved performance improvements and the screenshot's load

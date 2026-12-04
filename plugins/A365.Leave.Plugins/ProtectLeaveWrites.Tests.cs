@@ -67,6 +67,16 @@ public static class ProtectLeaveWritesTests
         child.MessageName = "Update"; child.PrimaryEntityName = "a365_leavecashconversion";
         Check(child, true, "payment can freeze effective employee conversion values");
         child.PrimaryEntityName = "a365_leave"; Check(child, false, "payment cannot modify Leave");
+        api.InputParameters["Request"] = "{\"command\":\"conversionUnlock\"}";
+        child.PrimaryEntityName = "a365_leaveconversionyear"; child.MessageName = "Update"; Check(child, true, "unlock can reopen header");
+        child.MessageName = "SetState"; Check(child, true, "unlock supports header state transition");
+        child.MessageName = "Delete"; Check(child, false, "unlock cannot delete header");
+        child.PrimaryEntityName = "a365_leavecashconversion"; child.MessageName = "Update"; Check(child, false, "unlock cannot change paid detail snapshots");
+        child.PrimaryEntityName = "a365_leavecredittransaction"; Check(child, false, "unlock cannot change credit history");
+        api.InputParameters["Request"] = "{\"command\":\"conversionMarkPaid\",\"year\":2026,\"operationId\":\"10000000-0000-0000-0000-000000000001\",\"version\":\"1\"}";
+        child.MessageName = "Create"; Check(child, false, "payment rejects an unvalidated credit movement");
+        child.MessageName = "Update"; Check(child, false, "payment cannot overwrite credit history");
+        child.MessageName = "Delete"; Check(child, false, "payment cannot delete credit history");
         api.InputParameters["Request"] = "{\"command\":\"delete\"}";
         child.PrimaryEntityName = "a365_leave"; child.MessageName = "Delete"; Check(child, true, "validated source deletion");
         child.MessageName = "Update"; Check(child, false, "deletion cannot edit source values");

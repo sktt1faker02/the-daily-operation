@@ -864,6 +864,16 @@ public static class PartialPaidLeaveTests
         fake.Send(ResetRequest(fake));
         Check(RefreshBalance(fake, 749910000) == earned - converted, "Repeated refresh cannot double subtract paid conversion");
         Check(row.GetAttributeValue<decimal>("a365_availablevl") == 2m && row.GetAttributeValue<Money>("a365_amount").Value == 100m && row.GetAttributeValue<Money>("a365_dailyrateused").Value == 100m, "Paid financial snapshot preserved");
+        var deduction = new Entity("a365_leavecredittransaction", Guid.NewGuid()); deduction["a365_employee"] = new EntityReference("a365_employee", fake.Employee); deduction["a365_year"] = year;
+        deduction["a365_creditperiod"] = Rules.Iso(Rules.Period(DateTime.UtcNow.AddHours(8).Date)); deduction["a365_creditpool"] = new OptionSetValue(749910000);
+        deduction["a365_transactiontype"] = new OptionSetValue(749910004); deduction["a365_days"] = -converted; deduction["a365_transactionkey"] = "synthetic-linked-conversion"; deduction["a365_cashconversion"] = row.ToEntityReference(); fake.Rows.Add(deduction);
+        fake.Send(ResetRequest(fake));
+        Check(RefreshBalance(fake, 749910000) == earned - converted, "Refresh counts a linked paid conversion once rather than subtracting snapshot plus movement");
+        header["statecode"] = new OptionSetValue(0); row["a365_days"] = 0m;
+        var retainedPreview = fake.Send(new Request { command = "refreshPreview" });
+        Check(Convert.ToDecimal(RefreshRow(retainedPreview)["convertedVL"]) == converted, "Refresh retains the committed deduction while conversion edits are pending");
+        fake.Send(ResetRequest(fake));
+        Check(RefreshBalance(fake, 749910000) == earned - converted, "Refresh cannot restore an unlocked conversion's retained days");
         return checks;
     }
 }

@@ -9,7 +9,7 @@ import type { ConversionPage } from "@/features/leave/conversion-types"
 
 const access = vi.hoisted(() => ({ isAdmin: true, roleSettled: true, roleError: false }))
 vi.mock("@/features/payroll/hooks/use-access-profile", () => ({ useAccessProfile: () => access }))
-vi.mock("@/features/leave/conversion-service", async original => ({ ...await original<typeof import("@/features/leave/conversion-service")>(), conversionService: { years: vi.fn(), create: vi.fn(), rows: vi.fn(), save: vi.fn(), markPaid: vi.fn(), loadActive: vi.fn() } }))
+vi.mock("@/features/leave/conversion-service", async original => ({ ...await original<typeof import("@/features/leave/conversion-service")>(), conversionService: { years: vi.fn(), create: vi.fn(), rows: vi.fn(), save: vi.fn(), markPaid: vi.fn(), unlock: vi.fn(), loadActive: vi.fn() } }))
 const transaction = { id: "10000000-0000-0000-0000-000000000001", year: 2026, version: "1", paid: false }
 const row = { id: "20000000-0000-0000-0000-000000000002", employeeId: "30000000-0000-0000-0000-000000000003", employeeName: "Test Employee", employeeNumber: "EMP-01", dailyRate: 2272.73, availableVL: 10, days: 5, amount: 11363.65 }
 const page: ConversionPage = { transaction, rows: [row] }
@@ -42,6 +42,72 @@ async function edit() {
   return user
 }
 describe("Leave Conversion", () => {
+  it("groups conversion actions in the page header above the notice and employee table", async () => {
+    renderPage()
+    await screen.findByRole("button", { name: "Edit Test Employee" })
+    const heading = screen.getByRole("heading", { name: "Leave Conversion — 2026" })
+    const header = heading.closest("header")!
+    const actions = within(header).getByRole("group", { name: "Leave conversion actions" })
+    expect(within(actions).getByRole("button", { name: "Load active employees" })).toBeEnabled()
+    expect(within(actions).getByRole("button", { name: "Save" })).toBeDisabled()
+    expect(within(actions).getByRole("button", { name: "Mark as paid" })).toBeEnabled()
+    expect(header.compareDocumentPosition(screen.getByRole("note")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+  it("shows remaining VL separately from an immutable paid conversion snapshot", async () => {
+    vi.mocked(conversionService.rows).mockResolvedValue({ transaction: { ...transaction, paid: true }, rows: [{ ...row, remainingVL: 5, retainedVL: 5 }] })
+    renderPage()
+    expect(await screen.findByText("Remaining VL: 5.00")).toBeVisible()
+    expect(screen.getByRole("columnheader", { name: "VL before conversion" })).toBeVisible()
+    const saved = screen.getByRole("row", { name: /Test Employee/ })
+    const cells = within(saved).getAllByRole("cell")
+    expect(cells[2]).toHaveTextContent("10.00")
+    expect(cells[3]).toHaveTextContent("5.00")
+    expect(cells[4]).toHaveTextContent("11,363.65")
+  })
+  it("confirms Unlock, keeps paid on failure, then reopens for editing and invalidates Ledger", async () => {
+    const paid = { ...transaction, paid: true, version: "2" }
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
+    const invalidate = vi.spyOn(client, "invalidateQueries")
+    vi.mocked(conversionService.rows).mockResolvedValue({ ...page, transaction: paid })
+    vi.mocked(conversionService.unlock).mockRejectedValueOnce(new Error("Unlock failed. Retry." )).mockImplementationOnce(async () => {
+      const value = { ...transaction, version: "3" }
+      vi.mocked(conversionService.rows).mockResolvedValue({ ...page, transaction: value })
+      return value
+    })
+    renderPage("/leave-conversion/2026", client)
+    await userEvent.click(await screen.findByRole("button", { name: "Unlock" }))
+    let dialog = await screen.findByRole("dialog", { name: "Unlock leave conversion?" })
+    expect(dialog).toHaveTextContent("Existing ledger entries and amounts remain")
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }))
+    expect(conversionService.unlock).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole("button", { name: "Unlock" }))
+    dialog = await screen.findByRole("dialog")
+    await userEvent.click(within(dialog).getByRole("button", { name: "Unlock" }))
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("Unlock failed")
+    expect(screen.getByRole("button", { name: "Paid (locked)", hidden: true })).toBeDisabled()
+    await userEvent.click(within(dialog).getByRole("button", { name: "Unlock" }))
+    expect(await screen.findByRole("button", { name: "Edit Test Employee" })).toBeEnabled()
+    expect(conversionService.unlock).toHaveBeenNthCalledWith(1, paid)
+    expect(conversionService.unlock).toHaveBeenNthCalledWith(2, paid)
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["accounting", "ledger"] })
+    expect(screen.queryByRole("button", { name: "Unlock" })).not.toBeInTheDocument()
+  })
+  it("prevents duplicate Unlock and dismissal while the server action is pending", async () => {
+    let rejectUnlock: (error: Error) => void = () => {}
+    vi.mocked(conversionService.rows).mockResolvedValue({ ...page, transaction: { ...transaction, paid: true } })
+    vi.mocked(conversionService.unlock).mockImplementation(() => new Promise((_resolve, reject) => { rejectUnlock = reject }))
+    renderPage()
+    await userEvent.click(await screen.findByRole("button", { name: "Unlock" }))
+    const dialog = await screen.findByRole("dialog")
+    await userEvent.click(within(dialog).getByRole("button", { name: "Unlock" }))
+    expect(within(dialog).getByRole("button", { name: "Unlocking..." })).toBeDisabled()
+    expect(within(dialog).getByRole("button", { name: "Cancel" })).toBeDisabled()
+    await userEvent.keyboard("{Escape}")
+    expect(dialog).toBeVisible()
+    expect(conversionService.unlock).toHaveBeenCalledTimes(1)
+    rejectUnlock(new Error("Retry Unlock."))
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("Retry Unlock")
+  })
   it("confirms loading active employees, cancels without writes and refreshes the saved year", async () => {
     vi.mocked(conversionService.loadActive).mockResolvedValue({ transaction: { ...transaction, version: "2" }, added: 1 })
     renderPage()
@@ -98,8 +164,8 @@ describe("Leave Conversion", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Mark as paid" }))
     const dialog = await screen.findByRole("dialog", { name: "Mark this leave conversion Paid?" })
     expect(dialog).toHaveTextContent("2026 leave conversion has been paid out")
-    expect(dialog).toHaveTextContent("one Payroll ledger Debit per employee")
-    expect(dialog).toHaveTextContent("Payment and ledger changes commit together")
+    expect(dialog).toHaveTextContent("one Payroll ledger Debit per included employee")
+    expect(dialog).toHaveTextContent("Payment, VL and ledger changes commit together")
     expect(conversionService.markPaid).not.toHaveBeenCalled()
     expect(window.confirm).not.toHaveBeenCalled()
     await userEvent.click(within(dialog).getByRole("button", { name: "Mark as Paid" }))

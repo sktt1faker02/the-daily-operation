@@ -26,6 +26,7 @@ sealed class Boundary : IOrganizationService, IOrganizationServiceFactory, IServ
     public bool Admin = true, Transaction = true, FailPayment, AuditEnabled = true;
     public int FailWrite, Writes;
     public bool FailAllWrites;
+    public bool ValidateLedgerGuards, RootOnlyLedgerContext;
     public int MetadataReads;
     public int MaxUploadFileSize = 5242880;
     public Dictionary<string, int> CategoryMetadata = Rules.Labels.Select((label, index) => new { label, index }).ToDictionary(item => item.label, item => 749910000 + item.index);
@@ -61,15 +62,30 @@ sealed class Boundary : IOrganizationService, IOrganizationServiceFactory, IServ
         catch { Rows = before; throw; }
     }
     public object GetService(Type type) { if (type == typeof(IPluginExecutionContext)) return Context; if (type == typeof(IOrganizationServiceFactory)) return this; return null; }
-    public void Guard(IPlugin guard, string message, object target, bool apiParent, string trustedParent = null)
+    public void Guard(IPlugin guard, string message, object target, bool apiParent, string trustedParent = null, string trustedRequest = null, bool transaction = true)
     {
-        var values = new Dictionary<string, object> { { "MessageName", message }, { "IsInTransaction", true }, { "UserId", Actor }, { "InputParameters", new ParameterCollection { { target is EntityCollection ? "Targets" : "Target", target } } } };
-        if (apiParent || trustedParent != null) values["ParentContext"] = new Proxy(typeof(IPluginExecutionContext), new Dictionary<string, object> { { "MessageName", trustedParent ?? LedgerCommand.Api }, { "IsInTransaction", true } }).GetTransparentProxy();
+        var entity = target as Entity;
+        var values = new Dictionary<string, object> { { "MessageName", message }, { "PrimaryEntityName", entity == null ? null : entity.LogicalName }, { "IsInTransaction", transaction }, { "UserId", Actor }, { "InputParameters", new ParameterCollection { { target is EntityCollection ? "Targets" : "Target", target } } } };
+        if (apiParent || trustedParent != null) values["ParentContext"] = new Proxy(typeof(IPluginExecutionContext), new Dictionary<string, object> { { "MessageName", trustedParent ?? LedgerCommand.Api }, { "IsInTransaction", true }, { "InputParameters", new ParameterCollection { { "Request", trustedRequest } } } }).GetTransparentProxy();
         Context = (IPluginExecutionContext)new Proxy(typeof(IPluginExecutionContext), values).GetTransparentProxy(); guard.Execute(this);
     }
     public IOrganizationService CreateOrganizationService(Guid? user) { return this; }
     void Write(Entity row)
     {
+        if (ValidateLedgerGuards && new[] { LedgerCommand.Table, LedgerCommand.Receipt, LedgerCommand.Coordination, LedgerCommand.Job }.Contains(row.LogicalName)) {
+            var previous = Context;
+            var parent = RootOnlyLedgerContext && Context.MessageName == LedgerCommand.Api ? LeaveParent : Context;
+            var message = Rows.ContainsKey(Key(row.LogicalName, row.Id)) ? "Update" : "Create";
+            try {
+                foreach (var pipeline in new[] { message, message + "Multiple" }) {
+                    Context = (IPluginExecutionContext)new Proxy(typeof(IPluginExecutionContext), new Dictionary<string, object> {
+                        { "MessageName", pipeline }, { "PrimaryEntityName", row.LogicalName }, { "IsInTransaction", Transaction },
+                        { "ParentContext", parent }, { "InputParameters", new ParameterCollection { { "Target", row } } }
+                    }).GetTransparentProxy();
+                    new ProtectLedgerWrites().Execute(this);
+                }
+            } finally { Context = previous; }
+        }
         if ((row.LogicalName == LedgerCommand.Table || FailAllWrites) && ++Writes == FailWrite) throw new InvalidPluginExecutionException("Injected write failure");
         if (FailPayment && row.LogicalName == "a365_payrollperiod" && row.Contains("a365_paidon")) throw new InvalidPluginExecutionException("Injected payment failure");
     }
@@ -136,6 +152,7 @@ sealed class Boundary : IOrganizationService, IOrganizationServiceFactory, IServ
             if (condition.Operator == ConditionOperator.Null) results.Add(value == null);
             else if (condition.Operator == ConditionOperator.Equal) results.Add(object.Equals(Value(value), Value(condition.Values[0])));
             else if (condition.Operator == ConditionOperator.In) results.Add(condition.Values.Any(candidate => object.Equals(Value(value), Value(candidate))));
+            else if (condition.Operator == ConditionOperator.BeginsWith) results.Add(Convert.ToString(value).StartsWith(Convert.ToString(condition.Values[0]), StringComparison.Ordinal));
             else if (condition.Operator == ConditionOperator.Like) {
                 var pattern = Convert.ToString(condition.Values[0]).Trim('%').Replace("[[]", "[").Replace("[%]", "%").Replace("[_]", "_");
                 results.Add(Convert.ToString(value).IndexOf(pattern, StringComparison.OrdinalIgnoreCase) >= 0);
@@ -198,9 +215,31 @@ static class Tests
     static void ConversionChecks()
     {
         var service = Fixture(); var id = Guid.NewGuid();
+        var sourceRequest = new JavaScriptSerializer().Serialize(new { command = "conversionMarkPaid", operationId = id.ToString("D"), year = 2026, version = "1" });
+        service.Guard(new ProtectLedgerWrites(), "Update", new Entity(LedgerCommand.Coordination, LedgerCommand.Company), false, "a365_LeaveCommand", sourceRequest);
+        Check(true, "Leave-led payment coordination accepts the platform root context without a nested Ledger snapshot");
+        var generated = new Entity(LedgerCommand.Table); var employeeId = Guid.NewGuid();
+        var conversionKey = "LC/" + id.ToString("N") + "/" + employeeId.ToString("N"); generated.Id = new Guid(Rules.Hash(conversionKey).Substring(0, 32));
+        generated["a365_sourcekey"] = conversionKey; generated["a365_sourceemployee"] = new EntityReference("a365_employee", employeeId); generated["a365_sourceentry"] = Guid.NewGuid().ToString("D");
+        service.Guard(new ProtectLedgerWrites(), "Create", generated, false, "a365_LeaveCommand", sourceRequest); Check(true, "Only matching conversion source can be created from Leave payment root");
+        var receipt = new Entity(LedgerCommand.Receipt, new Guid(Rules.Hash("LC/conversionPay/" + id.ToString("D") + "/1").Substring(0, 32))); receipt["a365_name"] = "conversionPay";
+        service.Guard(new ProtectLedgerWrites(), "Create", receipt, false, "a365_LeaveCommand", sourceRequest); Check(true, "Leave root permits exact payment receipt");
+        foreach (var command in new[] { "conversionRows", "conversionSave", "conversionCreate" }) Reject(() => service.Guard(new ProtectLedgerWrites(), "Create", generated, false, "a365_LeaveCommand", new JavaScriptSerializer().Serialize(new { command = command, operationId = id.ToString("D") })), "Other Leave commands cannot write financial rows");
+        Reject(() => service.Guard(new ProtectLedgerWrites(), "Create", generated, false, "a365_LeaveCommand", "invalid"), "Malformed Leave ancestry is denied");
+        Reject(() => service.Guard(new ProtectLedgerWrites(), "Create", generated, false, "a365_LeaveCommand", sourceRequest, false), "Leave financial writes require transaction");
+        Reject(() => service.Guard(new ProtectLedgerWrites(), "Update", generated, false, "a365_LeaveCommand", sourceRequest), "Leave payment cannot edit existing Ledger rows");
+        Reject(() => service.Guard(new ProtectLedgerWrites(), "Delete", generated, false, "a365_LeaveCommand", sourceRequest), "Leave payment cannot delete Ledger rows");
+        Reject(() => service.Guard(new ProtectLedgerWrites(), "Create", new Entity(LedgerCommand.Table, Guid.NewGuid()), false, "a365_LeaveCommand", sourceRequest), "Leave payment cannot create unrelated manual rows");
+        Reject(() => service.Guard(new ProtectLedgerWrites(), "Create", new Entity("a365_payrollperiod", Guid.NewGuid()), false, "a365_LeaveCommand", sourceRequest), "Leave payment cannot write payroll");
+        Reject(() => service.Guard(new ProtectLedgerWrites(), "Update", new Entity(LedgerCommand.Coordination, Guid.NewGuid()), false, "a365_LeaveCommand", sourceRequest), "Leave payment cannot write another coordination row");
+        var wrongSource = Boundary.Copy(generated); wrongSource["a365_sourcekey"] = "LC/" + Guid.NewGuid().ToString("N") + "/" + employeeId.ToString("N");
+        Reject(() => service.Guard(new ProtectLedgerWrites(), "CreateMultiple", new EntityCollection(new List<Entity> { generated, wrongSource }), false, "a365_LeaveCommand", sourceRequest), "Mixed bulk sources are denied");
+        var wrongReceipt = Boundary.Copy(receipt); wrongReceipt.Id = Guid.NewGuid();
+        Reject(() => service.Guard(new ProtectLedgerWrites(), "Create", wrongReceipt, false, "a365_LeaveCommand", sourceRequest), "Unrelated receipt is denied");
         var header = new Entity("a365_leaveconversionyear", id); header["a365_name"] = "2026 leave conversion"; header["a365_year"] = 2026; header["statecode"] = new OptionSetValue(1); service.Put(header);
-        foreach (var amount in new[] { 1500.25m, 0m }) {
-            var employee = new Entity("a365_employee", Guid.NewGuid()); employee["a365_name"] = "Conversion employee " + amount; service.Put(employee);
+        int rosterIndex = 0;
+        foreach (var amount in new[] { 1500.25m, 0m, 0m }) {
+            var employee = new Entity("a365_employee", Guid.NewGuid()); employee["a365_name"] = "Conversion employee " + amount; employee["a365_employmentstatus"] = new OptionSetValue(rosterIndex++ == 2 ? 749910001 : 749910000); service.Put(employee);
             var detail = new Entity("a365_leavecashconversion", Guid.NewGuid()); detail["a365_name"] = "Employee " + amount;
             detail["a365_employee"] = employee.ToEntityReference(); detail["a365_conversionyear"] = header.ToEntityReference();
             detail["a365_year"] = 2026; detail["a365_conversionstatus"] = new OptionSetValue(749910000); detail["a365_amount"] = new Money(amount); service.Put(detail);
@@ -240,7 +279,7 @@ static class Tests
         Check(service.Get("a365_leaveconversionyear", id).GetAttributeValue<OptionSetValue>("statecode").Value == 1, "Ledger edits/deletes preserve locked conversion");
         // Exercise both real handlers together, including a fault after one
         // Ledger row, under the same simulated outer transaction.
-        var integrated = Fixture(); id = Guid.NewGuid();
+        var integrated = Fixture(); integrated.ValidateLedgerGuards = true; integrated.RootOnlyLedgerContext = true; id = Guid.NewGuid();
         header = new Entity("a365_leaveconversionyear", id); header["a365_year"] = 2026; header["a365_name"] = "2026 conversion"; header["statecode"] = new OptionSetValue(0); header["versionnumber"] = 1L; integrated.Put(header);
         foreach (var limit in new[] { 5m, 3m }) {
             var employee = new Entity("a365_employee", Guid.NewGuid()); employee["a365_employmentstatus"] = new OptionSetValue(749910000); integrated.Put(employee);
@@ -252,9 +291,63 @@ static class Tests
         integrated.FailWrite = 2;
         Reject(() => integrated.RunLeave(payment), "Nested ledger failure propagates through actual Leave handler");
         Check(integrated.Get("a365_leaveconversionyear", id).GetAttributeValue<OptionSetValue>("statecode").Value == 0 && integrated.Ledger.Count == 0 && integrated.Rows.Values.Where(row => row.LogicalName == "a365_leavecashconversion").All(row => row.GetAttributeValue<decimal>("a365_days") >= 3m), "Outer transaction restores unpaid header, original amounts and all ledger rows");
+        Check(integrated.Rows.Values.Where(row => row.LogicalName == "a365_leavecredittransaction").Sum(row => row.GetAttributeValue<decimal>("a365_days")) == 4m, "Initial posting failure restores all original available VL credits");
         integrated.FailWrite = 0; integrated.RunLeave(payment);
         Check(integrated.Ledger.Count == 2 && integrated.Ledger.All(row => row.GetAttributeValue<decimal>("a365_amount") == 200m), "Ledger uses actual capped amounts frozen by Leave rather than original limits");
+        Check(integrated.Rows.Values.Where(row => row.LogicalName == "a365_leavecredittransaction").Sum(row => row.GetAttributeValue<decimal>("a365_days")) == 0m, "Paid conversion deducts accepted days from available VL immediately");
         integrated.RunLeave(payment); Check(integrated.Ledger.Count == 2, "Nested paid retry creates no duplicates");
+        var inactiveEmployee = new Entity("a365_employee", Guid.NewGuid()); inactiveEmployee["a365_name"] = "Hidden inactive"; inactiveEmployee["a365_employmentstatus"] = new OptionSetValue(749910001); integrated.Put(inactiveEmployee);
+        var inactiveDetail = new Entity("a365_leavecashconversion", Guid.NewGuid()); inactiveDetail["a365_name"] = "Hidden inactive"; inactiveDetail["a365_employee"] = inactiveEmployee.ToEntityReference(); inactiveDetail["a365_conversionyear"] = header.ToEntityReference(); inactiveDetail["a365_year"] = 2026; inactiveDetail["a365_conversionstatus"] = new OptionSetValue(749910000); inactiveDetail["a365_availablevl"] = 0m; inactiveDetail["a365_days"] = 0m; inactiveDetail["a365_dailyrateused"] = new Money(100m); inactiveDetail["a365_amount"] = new Money(0m); integrated.Put(inactiveDetail);
+        var legacyKey = "LC/" + id.ToString("N") + "/" + inactiveEmployee.Id.ToString("N");
+        var legacy = new Entity(LedgerCommand.Table, new Guid(Rules.Hash(legacyKey).Substring(0, 32))); legacy["a365_sourcekey"] = legacyKey; legacy["a365_sourceemployee"] = inactiveEmployee.ToEntityReference(); legacy["a365_sourceentry"] = inactiveDetail.Id.ToString("D"); legacy["a365_paidsnapshot"] = Modified; legacy["a365_amount"] = 0m; legacy["a365_category"] = new OptionSetValue(Categories["Payroll"]); legacy["a365_direction"] = "debit"; integrated.Put(legacy);
+        var paidVersion = integrated.Get("a365_leaveconversionyear", id).GetAttributeValue<long>("versionnumber").ToString();
+        var unlock = new { command = "conversionUnlock", year = 2026, operationId = id.ToString("D"), version = paidVersion };
+        integrated.Admin = false; Reject(() => integrated.RunLeave(unlock), "Employee cannot unlock conversion"); integrated.Admin = true;
+        Reject(() => integrated.RunLeave(new { command = "conversionUnlock", year = 2026, operationId = id.ToString("D"), version = "stale" }), "Stale unlock denied");
+        integrated.RunLeave(unlock);
+        Check(integrated.Get("a365_leaveconversionyear", id).GetAttributeValue<OptionSetValue>("statecode").Value == 0 && integrated.Ledger.Count == 3 && integrated.Ledger.Sum(row => row.GetAttributeValue<decimal>("a365_amount")) == 400m, "Unlock reopens only the source and retains all Ledger amounts");
+        Check(integrated.Rows.Values.Where(row => row.LogicalName == "a365_leavecredittransaction").Sum(row => row.GetAttributeValue<decimal>("a365_days")) == 0m, "Unlock retains converted VL deduction");
+        var reopenListing = (Dictionary<string, object>)integrated.Run(new Request { command = "list" });
+        Check(((object[])reopenListing["rows"]).Cast<Dictionary<string, object>>().All(row => (bool)row["reopened"]), "Ledger indicates reopened conversion sources");
+        integrated.RunLeave(unlock); Check(integrated.Ledger.Count == 3, "Unlock retry cannot touch Ledger rows");
+        var editDetail = integrated.Rows.Values.First(row => row.LogicalName == "a365_leavecashconversion" && row.Id != inactiveDetail.Id);
+        var reopenedVersion = integrated.Get("a365_leaveconversionyear", id).GetAttributeValue<long>("versionnumber").ToString();
+        integrated.RunLeave(new { command = "conversionSave", year = 2026, operationId = id.ToString("D"), version = reopenedVersion, changes = new[] { new { id = editDetail.Id.ToString("D"), employeeId = editDetail.GetAttributeValue<EntityReference>("a365_employee").Id.ToString("D"), availableVL = 2m, days = 1m } } });
+        Check(integrated.Ledger.Sum(row => row.GetAttributeValue<decimal>("a365_amount")) == 400m, "Editing reopened source retains Ledger until repayment");
+        var originalLedger = integrated.Ledger.First(row => row.GetAttributeValue<string>("a365_sourceentry") == editDetail.Id.ToString("D"));
+        var editedLedger = Boundary.Copy(originalLedger); editedLedger["a365_amount"] = 999m; editedLedger["a365_reference"] = "Keep receipt"; integrated.Put(editedLedger);
+        var deletedLedger = integrated.Ledger.First(row => row.Id != originalLedger.Id && row.Id != legacy.Id); integrated.Rows.Remove(Boundary.Key(LedgerCommand.Table, deletedLedger.Id));
+        var repayVersion = integrated.Get("a365_leaveconversionyear", id).GetAttributeValue<long>("versionnumber").ToString();
+        var repay = new { command = "conversionMarkPaid", year = 2026, operationId = id.ToString("D"), version = repayVersion };
+        integrated.FailWrite = 2; integrated.Writes = 0;
+        Reject(() => integrated.RunLeave(repay), "Repayment mid-posting fault rolls back payment and resync");
+        Check(integrated.Get("a365_leaveconversionyear", id).GetAttributeValue<OptionSetValue>("statecode").Value == 0 && integrated.Ledger.Count == 2 && integrated.Get(LedgerCommand.Table, originalLedger.Id).GetAttributeValue<decimal>("a365_amount") == 999m, "Failed repayment retains unpaid source and edited/stale Ledger rows");
+        Check(integrated.Rows.Values.Where(row => row.LogicalName == "a365_leavecredittransaction").Sum(row => row.GetAttributeValue<decimal>("a365_days")) == 0m, "Failed repayment also rolls back its compensating credit movement");
+        integrated.FailWrite = 0; integrated.RunLeave(repay);
+        Check(integrated.Ledger.Count == 2 && integrated.Ledger.Sum(row => row.GetAttributeValue<decimal>("a365_amount")) == 300m && !integrated.Rows.ContainsKey(Boundary.Key(LedgerCommand.Table, legacy.Id)), "Repayment recreates missing active source and removes hidden inactive source");
+        Check(integrated.Get(LedgerCommand.Table, originalLedger.Id).GetAttributeValue<decimal>("a365_amount") == 100m && integrated.Get(LedgerCommand.Table, originalLedger.Id).GetAttributeValue<string>("a365_reference") == "Keep receipt", "Repayment updates same row and preserves optional references");
+        Check(integrated.Rows.Values.Where(row => row.LogicalName == "a365_leavecredittransaction").Sum(row => row.GetAttributeValue<decimal>("a365_days")) == 1m, "Reduced conversion restores only the corrected one-day difference");
+        integrated.RunLeave(repay); Reject(() => integrated.RunLeave(unlock), "Old Unlock replay cannot reopen a later payment");
+        integrated.RootOnlyLedgerContext = false;
+        integrated.Run(new Request { command = "conversionPay", id = id.ToString("D"), operationId = id.ToString("D"), version = "1" });
+        Check(integrated.Ledger.Count == 2 && integrated.Ledger.Sum(row => row.GetAttributeValue<decimal>("a365_amount")) == 300m, "Old completed payment replay cannot overwrite later corrections");
+        Check(integrated.Rows.Values.Where(row => row.LogicalName == "a365_leavecredittransaction").Sum(row => row.GetAttributeValue<decimal>("a365_days")) == 1m, "Payment retries and old replay cannot deduct leave twice");
+        integrated.RootOnlyLedgerContext = true;
+        var nextPaidVersion = integrated.Get("a365_leaveconversionyear", id).GetAttributeValue<long>("versionnumber").ToString();
+        integrated.RunLeave(new { command = "conversionUnlock", year = 2026, operationId = id.ToString("D"), version = nextPaidVersion });
+        var nextEditVersion = integrated.Get("a365_leaveconversionyear", id).GetAttributeValue<long>("versionnumber").ToString();
+        integrated.RunLeave(new { command = "conversionSave", year = 2026, operationId = id.ToString("D"), version = nextEditVersion, changes = new[] { new { id = editDetail.Id.ToString("D"), employeeId = editDetail.GetAttributeValue<EntityReference>("a365_employee").Id.ToString("D"), availableVL = 2m, days = 2m } } });
+        var nextPayVersion = integrated.Get("a365_leaveconversionyear", id).GetAttributeValue<long>("versionnumber").ToString();
+        integrated.RunLeave(new { command = "conversionMarkPaid", year = 2026, operationId = id.ToString("D"), version = nextPayVersion });
+        Check(integrated.Rows.Values.Where(row => row.LogicalName == "a365_leavecredittransaction").Sum(row => row.GetAttributeValue<decimal>("a365_days")) == 0m, "Increased corrected conversion deducts only the additional one day");
+        Check(integrated.Ledger.Sum(row => row.GetAttributeValue<decimal>("a365_amount")) == 400m, "Credit and cash corrections use the same accepted converted days");
+        var slCredit = new Entity("a365_leavecredittransaction", Guid.NewGuid()); slCredit["a365_employee"] = editDetail.GetAttributeValue<EntityReference>("a365_employee"); slCredit["a365_year"] = 2026; slCredit["a365_creditpool"] = new OptionSetValue(749910001); slCredit["a365_days"] = 3m; integrated.Put(slCredit);
+        var nextYearCredit = Boundary.Copy(slCredit); nextYearCredit.Id = Guid.NewGuid(); nextYearCredit["a365_year"] = 2027; nextYearCredit["a365_creditpool"] = new OptionSetValue(749910000); nextYearCredit["a365_days"] = 9m; integrated.Put(nextYearCredit);
+        int movementCount = integrated.Rows.Values.Count(row => row.LogicalName == "a365_leavecredittransaction");
+        integrated.RunLeave(new { command = "conversionUnlock", year = 2026, operationId = id.ToString("D"), version = integrated.Get("a365_leaveconversionyear", id).GetAttributeValue<long>("versionnumber").ToString() });
+        integrated.RunLeave(new { command = "conversionMarkPaid", year = 2026, operationId = id.ToString("D"), version = integrated.Get("a365_leaveconversionyear", id).GetAttributeValue<long>("versionnumber").ToString() });
+        Check(integrated.Rows.Values.Count(row => row.LogicalName == "a365_leavecredittransaction") == movementCount, "Unchanged re-payment appends no further deduction");
+        Check(integrated.Get("a365_leavecredittransaction", slCredit.Id).GetAttributeValue<decimal>("a365_days") == 3m && integrated.Get("a365_leavecredittransaction", nextYearCredit.Id).GetAttributeValue<decimal>("a365_days") == 9m, "VL conversion leaves SL and another year's credits untouched");
     }
     static void Main()
     {
