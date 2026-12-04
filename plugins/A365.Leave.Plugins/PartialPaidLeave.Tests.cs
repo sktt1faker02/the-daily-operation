@@ -252,7 +252,7 @@ public static class PartialPaidLeaveTests
         fake.IsAdmin = true;
         rejected = false; try { fake.Send(new Request { command = "recordRegularization", employeeId = fake.Employee.ToString("D") }); } catch { rejected = true; }
         Check(rejected, "Even an admin cannot forge a regularization without the employee transition");
-        var transition = new RemoteExecutionContext { MessageName = "Update", PrimaryEntityName = "a365_employee", PrimaryEntityId = fake.Employee };
+        var transition = new RemoteExecutionContext { MessageName = "Update", PrimaryEntityName = "a365_employee", PrimaryEntityId = fake.Employee, Stage = 40, Mode = 0, IsInTransaction = true };
         var pre = new Entity("a365_employee", fake.Employee); pre["a365_employmenttype"] = new OptionSetValue(749910101); transition.PreEntityImages["EmploymentBefore"] = pre;
         var target = new Entity("a365_employee", fake.Employee); target["a365_employmenttype"] = new OptionSetValue(749910100); transition.InputParameters["Target"] = target;
         fake.Context.ParentContext = transition;
@@ -260,6 +260,36 @@ public static class PartialPaidLeaveTests
         Check(fake.Rows.Count(row => (row.GetAttributeValue<string>("a365_transactionkey") ?? "").StartsWith("REGULARIZATION-")) == 1, "Real transition records one server date marker");
         fake.Send(new Request { command = "recordRegularization", employeeId = fake.Employee.ToString("D") });
         Check(fake.Rows.Count(row => (row.GetAttributeValue<string>("a365_transactionkey") ?? "").StartsWith("REGULARIZATION-")) == 1, "Repeated transition marker cannot duplicate");
+        transition.PrimaryEntityId = Guid.Empty;
+        fake.Send(new Request { command = "recordRegularization", employeeId = fake.Employee.ToString("D") });
+        Check(fake.Rows.Count(row => (row.GetAttributeValue<string>("a365_transactionkey") ?? "").StartsWith("REGULARIZATION-")) == 1, "Snapshot without primary identity uses the matching Target and stays idempotent");
+        var apiSnapshot = new RemoteExecutionContext { MessageName = "a365_LeaveCommand", IsInTransaction = true, ParentContext = transition };
+        apiSnapshot.InputParameters["Request"] = new JavaScriptSerializer().Serialize(new Request { command = "recordRegularization", employeeId = fake.Employee.ToString("D") });
+        fake.Context.ParentContext = apiSnapshot;
+        fake.Send(new Request { command = "recordRegularization", employeeId = fake.Employee.ToString("D") });
+        Check(fake.Rows.Count(row => (row.GetAttributeValue<string>("a365_transactionkey") ?? "").StartsWith("REGULARIZATION-")) == 1, "Matching API wrapper preserves the genuine transition without duplicate markers");
+        foreach (var invalid in new[] { "employee", "target", "image", "missingImage", "type", "stage", "mode", "transaction", "wrapper", "wrapperRequest" })
+        {
+            var beforeCount = fake.Rows.Count;
+            if (invalid == "employee") transition.PrimaryEntityId = Guid.NewGuid();
+            if (invalid == "target") target.Id = Guid.NewGuid();
+            if (invalid == "image") pre.Id = Guid.NewGuid();
+            if (invalid == "missingImage") transition.PreEntityImages.Clear();
+            if (invalid == "type") pre["a365_employmenttype"] = new OptionSetValue(749910100);
+            if (invalid == "stage") transition.Stage = 20;
+            if (invalid == "mode") transition.Mode = 1;
+            if (invalid == "transaction") transition.IsInTransaction = false;
+            if (invalid == "wrapper") apiSnapshot.MessageName = "OtherApi";
+            if (invalid == "wrapperRequest") apiSnapshot.InputParameters["Request"] = "{\"command\":\"autoPersonal\"}";
+            rejected = false;
+            try { fake.Send(new Request { command = "recordRegularization", employeeId = fake.Employee.ToString("D") }); } catch { rejected = true; }
+            Check(rejected && fake.Rows.Count == beforeCount, "Invalid regularization " + invalid + " is rejected before any write");
+            transition.PrimaryEntityId = Guid.Empty; target.Id = fake.Employee; pre.Id = fake.Employee;
+            pre["a365_employmenttype"] = new OptionSetValue(749910101);
+            transition.Stage = 40; transition.Mode = 0; transition.IsInTransaction = true; apiSnapshot.MessageName = "a365_LeaveCommand";
+            transition.PreEntityImages["EmploymentBefore"] = pre;
+            apiSnapshot.InputParameters["Request"] = new JavaScriptSerializer().Serialize(new Request { command = "recordRegularization", employeeId = fake.Employee.ToString("D") });
+        }
         fake.Context.ParentContext = null;
         own = fake.Rows.Single(row => row.LogicalName == "a365_employee" && row.Id == fake.Employee);
         own["a365_employmenttype"] = new OptionSetValue(749910100);

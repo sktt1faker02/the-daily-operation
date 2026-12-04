@@ -12,10 +12,29 @@ namespace A365.Leave.Plugins
             Guid employee;
             if (!Guid.TryParse(request.employeeId, out employee)) Rules.Fail("Select an employee.");
             var parent = context.ParentContext;
-            if (parent == null || parent.MessageName != "Update" || parent.PrimaryEntityName != "a365_employee" || parent.PrimaryEntityId != employee ||
+            // Custom API execution can add API pipeline snapshots between this
+            // handler and the originating Update. Skip only this same command;
+            // never authorize using an unrelated operation higher in the chain.
+            while (parent != null && parent.MessageName == Api)
+            {
+                Request nested = null;
+                try { if (parent.InputParameters.Contains("Request")) nested = Json.Deserialize<Request>((string)parent.InputParameters["Request"]); } catch { }
+                Guid nestedEmployee;
+                if (!parent.IsInTransaction || nested == null || nested.command != "recordRegularization" ||
+                    !Guid.TryParse(nested.employeeId, out nestedEmployee) || nestedEmployee != employee) break;
+                parent = parent.ParentContext;
+            }
+            if (!context.IsInTransaction || parent == null || parent.MessageName != "Update" || parent.PrimaryEntityName != "a365_employee" ||
+                parent.Stage != 40 || parent.Mode != 0 || !parent.IsInTransaction ||
+                (parent.PrimaryEntityId != Guid.Empty && parent.PrimaryEntityId != employee) ||
                 !parent.PreEntityImages.Contains("EmploymentBefore")) Rules.Fail("Regularization can only be recorded by the employee employment-type transition.");
             var target = parent.InputParameters.Contains("Target") ? parent.InputParameters["Target"] as Entity : null;
-            if (target == null || Choice(parent.PreEntityImages["EmploymentBefore"], "a365_employmenttype") != 749910101 || Choice(target, "a365_employmenttype") != 749910100)
+            var before = parent.PreEntityImages["EmploymentBefore"];
+            // Target identity remains authoritative when a parent snapshot has
+            // no PrimaryEntityId. The before-image must belong to the same row.
+            if (target == null || target.LogicalName != "a365_employee" || target.Id != employee ||
+                before == null || before.LogicalName != "a365_employee" || (before.Id != Guid.Empty && before.Id != employee) ||
+                Choice(before, "a365_employmenttype") != 749910101 || Choice(target, "a365_employmenttype") != 749910100)
                 Rules.Fail("Only a Probationary to Regular transition records a regularization month.");
             Lock(system, employee);
             var today = DateTime.UtcNow.AddHours(8).Date;

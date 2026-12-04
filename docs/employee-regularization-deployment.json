@@ -1,0 +1,36 @@
+{
+    "BackupDirectory":  "C:\\Users\\Jomari\\the-daily-operation\\scripts\\leave-schema\\.work\\regularization-release\\20261204-110308",
+    "AppDeployment":  "Succeeded",
+    "RegularizationBeforeImage":  {
+                                      "@odata.etag":  "W/\"12592737\"",
+                                      "sdkmessageprocessingstepimageid":  "6dfc6732-d8ee-f111-84e9-000d3a8014e4",
+                                      "imagetype":  0,
+                                      "entityalias":  "EmploymentBefore",
+                                      "messagepropertyname":  "Target",
+                                      "attributes":  "a365_employmenttype"
+                                  },
+    "EnvironmentId":  "b58b083e-d27d-eabd-a143-2a49dcb9d89a",
+    "Environment":  "https://org9a7651f0.crm5.dynamics.com",
+    "Assemblies":  [
+                       {
+                           "Id":  "1d8034c7-e2cd-f111-a05a-000d3a8014e4",
+                           "Name":  "A365.Leave.Plugins",
+                           "SHA256":  "80AB148A0C585BFAC5886FF91526CEBE681EEAC69924E9E468EDD947B01277C7",
+                           "BackupSHA256":  "A1DB7006C55466719052DBE12BBEBD6A2B2EB7E80B824858453650501AFD9855",
+                           "Version":  "1.0.3.22",
+                           "PreviousVersion":  "1.0.3.21"
+                       }
+                   ],
+    "Scope":  "Existing assemblies only; no schema, role, registration, payment or history changes",
+    "OrganizationId":  "fe0edb27-c4a6-f111-aaa0-002248ed6f85",
+    "RegularizationStep":  {
+                               "@odata.etag":  "W/\"12592814\"",
+                               "sdkmessageprocessingstepid":  "3b10932c-d8ee-f111-84e9-70a8a5036aa3",
+                               "mode":  0,
+                               "statecode":  0,
+                               "name":  "A365 Leave RecordEmployeeRegularization a365_employee Update",
+                               "stage":  40,
+                               "filteringattributes":  "a365_employmenttype"
+                           },
+    "VerifiedAt":  "2026-12-04T11:03:25.7073111Z"
+}

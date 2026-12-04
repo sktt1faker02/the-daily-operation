@@ -6,6 +6,22 @@ planning; keep dated implementation history here.
 
 ## Change Log
 
+### 2026-12-04 - Repair employee regularization context validation
+
+Fixed the Leave handler's assumption that the immediate parent always supplies
+the employee identity. Validated the originating Update Target/before-image and
+supported matching nested API snapshots while retaining transition, transaction
+and access checks. Added positive, idempotency and invalid-context regressions.
+
+Employee Add/Edit errors now use reviewed messages instead of raw Dataverse
+traces. Browser checks cover retained values, pending submission, successful
+retry and mobile layout. No leave formulas, history, schema or roles changed.
+All 709 app tests, lint, build, three browser scenarios and 587 server assertions
+passed. Leave 1.0.3.22 and the Code App were deployed to Dev; DLL hash verified. Live owner
+regularization remains to be retried; no actual employee or credit data was
+changed for testing.
+See [requirements, verification and limits](docs/employee-regularization-fix.md).
+
 ### 2026-12-04 - Move Leave Conversion actions into the header
 
 Moved Load active employees, Save, payment status/Mark as paid and Unlock to
